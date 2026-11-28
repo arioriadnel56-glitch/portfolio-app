@@ -10,6 +10,8 @@ const { init } = require('./db');
 const authRoutes = require('./routes/auth');
 const settingsRoutes = require('./routes/settings');
 const projectsRoutes = require('./routes/projects');
+const resourcesRoutes = require('./routes/resources');
+const { router: ordersRoutes, webhookHandler: saspayWebhook } = require('./routes/orders');
 const futureProjectsRoutes = require('./routes/future-projects');
 const reviewsRoutes = require('./routes/reviews');
 const contactRoutes = require('./routes/contact');
@@ -49,7 +51,7 @@ app.use(helmet({
 }));
 
 app.use(cookieParser());
-app.use(express.json({ limit: '30mb' })); // galeries de plusieurs photos en base64 : borné mais généreux
+app.use(express.json({ limit: '30mb', verify: (req, res, buf) => { req.rawBody = buf; } })); // galeries de plusieurs photos en base64 : borné mais généreux
 
 // Pas de middleware CORS : le frontend et l'API sont servis depuis le même
 // domaine, donc aucune requête cross-origin n'a besoin d'être autorisée.
@@ -85,6 +87,15 @@ const contactLimiter = rateLimit({
 });
 app.use('/api/contact', contactLimiter);
 
+// Anti-abus sur la création de commandes (chaque commande crée une session SasPay)
+const orderLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives de paiement depuis cette connexion. Réessaie plus tard.' }
+});
+
 // Limite générale raisonnable sur le reste de l'API
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -101,6 +112,10 @@ app.use('/api/auth/passkey', passkeysRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/projects', projectsRoutes);
 app.use('/api/future-projects', futureProjectsRoutes);
+app.use('/api/resources', resourcesRoutes);
+app.post('/api/saspay/webhook', saspayWebhook);
+app.use('/api/orders', (req, res, next) => (req.method === 'POST' ? orderLimiter(req, res, next) : next()));
+app.use('/api/orders', ordersRoutes);
 app.use('/api/reviews', reviewsRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/track', trackRoutes);

@@ -259,3 +259,23 @@ npm start
 ```
 
 Le site sera disponible sur `http://localhost:3000`.
+
+## Boutique (skins, ressources, compétences)
+
+Admin → onglet **Boutique** : ajoute des fiches avec images, catégorie, prix et lien d'achat.
+- Prix vide = simple présentation (bouton « Me contacter » → WhatsApp / email)
+- Prix 0 = gratuit (bouton « Télécharger » si un lien est fourni)
+- Prix > 0 = bouton « Acheter » vers ton lien de paiement (Moneroo, Paystack, Gumroad…) ou commande par WhatsApp si aucun lien
+La section n'apparaît sur le site que lorsqu'il y a au moins une ressource. La table `resources` est créée automatiquement au démarrage.
+
+## Paiement avec SasPay
+
+La boutique utilise [SasPay](https://saspay.me) (checkout hébergé : Mobile Money, carte…).
+
+1. Crée ton compte sur app.saspay.me et termine la vérification (KYC).
+2. Génère une clé secrète (`sk_test_…` pour tester, `sk_live_…` en production) avec le droit PAYIN → `SASPAY_API_KEY`.
+3. Dans le dashboard SasPay, crée un webhook vers `https://TON-SITE/api/saspay/webhook` (événements `transaction.*`). Copie le secret de signature (affiché une seule fois) → `SASPAY_WEBHOOK_SECRET`.
+4. Renseigne `ORIGIN` (URL complète du site, sans slash final) : c'est l'adresse de retour après paiement.
+5. Admin → Boutique : mets un prix, laisse « Lien de paiement externe » vide, et ajoute (optionnel) un « Lien de livraison » (fichier) et des vidéos verrouillées.
+
+Après paiement, l'acheteur arrive sur `/?commande=…` : ses vidéos et son fichier se débloquent et un lien d'accès lui est envoyé par email (Resend). Suivi des ventes : Admin → Commandes. Le FCFA est envoyé à SasPay en XOF.
