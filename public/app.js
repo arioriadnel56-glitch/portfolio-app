@@ -53,7 +53,7 @@ window.addEventListener('resize', () => { if (window.innerWidth > 980) setMobile
 
 /* ---------- Halo de survol sur les cartes + barre de progression ---------- */
 document.addEventListener('mousemove', (e) => {
-  const card = e.target.closest && e.target.closest('.service-card,.skill-card,.why-card,.project-card,.review-card,.future-card');
+  const card = e.target.closest && e.target.closest('.service-card,.skill-card,.why-card,.project-card,.review-card,.future-card,.shop-card');
   if (!card) return;
   const r = card.getBoundingClientRect();
   card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
@@ -308,6 +308,7 @@ function renderFilterTabs() {
 
 function renderProjects() {
   setCount('projets', projects.length);
+  renderAdminOverview();
   renderHeroStats();
   const filtered = activeFilter === 'Tous' ? projects : projects.filter(p => p.category === activeFilter);
   const list = document.getElementById('projects-list');
@@ -394,6 +395,7 @@ function renderProjects() {
   } else {
     adminList.innerHTML = projects.map(p => `
       <div class="admin-list-item">
+        ${(p.images && p.images[0]) ? `<img class="admin-thumb" src="${p.images[0]}" alt="">` : `<div class="admin-thumb ph">${escapeHtml((p.title || '?').charAt(0))}</div>`}
         <div class="info"><strong>${escapeHtml(p.title)}</strong><span>${escapeHtml(p.category || '')} · ${p.created_at ? new Date(p.created_at).toLocaleDateString('fr-FR') : ''}</span></div>
         <div class="admin-actions-inline">
           <button class="link-btn" data-edit="${p.id}">Modifier</button>
@@ -576,6 +578,7 @@ function starString(n) { n = Math.max(0, Math.min(5, n || 0)); return '★'.repe
 
 function renderReviews() {
   setCount('avis', reviews.length);
+  renderAdminOverview();
   renderHeroStats();
   const list = document.getElementById('reviews-list');
   if (!reviews.length) {
@@ -595,6 +598,7 @@ function renderReviews() {
   } else {
     adminList.innerHTML = reviews.map(r => `
       <div class="admin-list-item">
+        <div class="admin-avatar">${escapeHtml((r.name || '?').trim().charAt(0))}</div>
         <div class="info"><strong>${escapeHtml(r.name)} — ${starString(r.rating)}</strong><span>${escapeHtml(r.message)}</span></div>
         <div class="admin-actions-inline"><button class="link-btn danger" data-delrev="${r.id}">Supprimer</button></div>
       </div>
@@ -683,6 +687,7 @@ document.addEventListener('keydown', (e) => {
 
 function renderFutureProjects() {
   setCount('future', futureProjects.length);
+  renderAdminOverview();
   const list = document.getElementById('future-projects-list');
 
   if (!futureProjects.length) {
@@ -773,6 +778,7 @@ function renderFutureProjects() {
   } else {
     adminList.innerHTML = futureProjects.map(p => `
       <div class="admin-list-item">
+        ${(p.media || []).find(m => m.type === 'image') ? `<img class="admin-thumb" src="${(p.media.find(m => m.type === 'image')).src}" alt="">` : `<div class="admin-thumb ph">${(p.media || []).length ? '▶' : escapeHtml((p.title || '?').charAt(0))}</div>`}
         <div class="info"><strong>${escapeHtml(p.title)}</strong><span>${p.likesCount || 0} 👍 · ${p.dislikesCount || 0} 👎${p.createdAt ? ' · ' + new Date(p.createdAt).toLocaleDateString('fr-FR') : ''}</span></div>
         <div class="admin-actions-inline">
           <button class="link-btn" data-edit-future="${p.id}">Modifier</button>
@@ -932,18 +938,486 @@ function hidePreloader() {
   setTimeout(() => { p.style.display = 'none'; animateStats(); }, 550);
 }
 
+
+/* ==========================================================================
+   Boutique : skins, ressources, compétences
+   ========================================================================== */
+let resources = [];
+let shopFilter = 'Tous';
+let shopQuery = '';
+
+const normalizeText = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function formatPrice(r) {
+  if (r.price === null || r.price === undefined) return '';
+  if (r.price === 0) return 'Gratuit';
+  return new Intl.NumberFormat('fr-FR').format(r.price) + ' ' + (r.currency || 'FCFA');
+}
+
+function shopWhatsappLink(r) {
+  const text = `Bonjour, je suis intéressé(e) par « ${r.title} »` + (formatPrice(r) && r.price > 0 ? ` (${formatPrice(r)})` : '') + '. Pouvez-vous m’en dire plus ?';
+  if (siteContent.whatsapp) return `https://wa.me/${encodeURIComponent(siteContent.whatsapp)}?text=${encodeURIComponent(text)}`;
+  return `mailto:${siteContent.email || ''}?subject=${encodeURIComponent(r.title)}&body=${encodeURIComponent(text)}`;
+}
+
+function renderShop() {
+  const section = document.getElementById('boutique');
+  const has = resources.length > 0;
+  section.classList.toggle('hidden', !has);
+  document.getElementById('nav-boutique').classList.toggle('hidden', !has);
+  document.getElementById('m-boutique').classList.toggle('hidden', !has);
+  setCount('boutique', resources.length);
+  if (!has) return;
+
+  const cats = ['Tous', ...Array.from(new Set(resources.map(r => r.category).filter(Boolean)))];
+  if (!cats.includes(shopFilter)) shopFilter = 'Tous';
+  const filters = document.getElementById('shop-filters');
+  filters.innerHTML = cats.map(c => `<button type="button" class="filter-tab ${c === shopFilter ? 'active' : ''}" data-shop-filter="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('');
+  filters.querySelectorAll('[data-shop-filter]').forEach(b => b.addEventListener('click', () => { shopFilter = b.dataset.shopFilter; renderShop(); }));
+
+  const q = normalizeText(shopQuery);
+  const list = resources.filter(r =>
+    (shopFilter === 'Tous' || r.category === shopFilter) &&
+    (!q || normalizeText([r.title, r.description, r.tags, r.category].join(' ')).includes(q)));
+
+  const grid = document.getElementById('shop-grid');
+  document.getElementById('shop-empty').classList.toggle('hidden', list.length > 0);
+  grid.innerHTML = list.map(r => {
+    const price = formatPrice(r);
+    const cover = r.images && r.images[0];
+    const tags = (r.tags || '').split(',').map(t => t.trim()).filter(Boolean).slice(0, 3);
+    return `
+    <article class="shop-card reveal" data-res="${r.id}" tabindex="0" role="button" aria-label="Voir ${escapeHtml(r.title)}">
+      <div class="shop-cover">
+        ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">` : `<span class="shop-cover-ph">${escapeHtml((r.title || '?').charAt(0))}</span>`}
+        ${r.featured ? '<span class="shop-badge star">★ Populaire</span>' : ''}
+        ${(r.videos || []).length ? `<span class="shop-badge vids">▶ ${r.videos.length} leçon${r.videos.length > 1 ? 's' : ''}</span>` : ''}
+        ${price ? `<span class="shop-price ${r.price === 0 ? 'free' : ''}">${escapeHtml(price)}</span>` : ''}
+      </div>
+      <div class="shop-body">
+        ${r.category ? `<span class="tag">${escapeHtml(r.category)}</span>` : ''}
+        <h3>${escapeHtml(r.title)}</h3>
+        <p>${escapeHtml(r.description)}</p>
+        ${tags.length ? `<div class="tech-row">${tags.map(t => `<span class="tech-chip">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+        <span class="shop-more">${price && r.price > 0 ? 'Voir et commander' : 'Voir les détails'} →</span>
+      </div>
+    </article>`;
+  }).join('');
+  grid.querySelectorAll('[data-res]').forEach(card => {
+    const open = () => openResource(parseInt(card.dataset.res, 10));
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  });
+  observeReveals(grid);
+}
+document.getElementById('shop-search').addEventListener('input', e => { shopQuery = e.target.value; renderShop(); });
+
+let resModalLastFocus = null;
+function openResource(id) {
+  const r = resources.find(x => x.id === id);
+  if (!r) return;
+  const price = formatPrice(r);
+  const imgs = r.images || [];
+  const tags = (r.tags || '').split(',').map(t => t.trim()).filter(Boolean);
+  let cta = '';
+  if (r.payable) {
+    cta += `<button type="button" class="btn btn-accent" id="res-buy-now">Acheter — ${escapeHtml(price)}</button>`;
+    cta += `<a class="btn btn-ghost" href="${escapeHtml(shopWhatsappLink(r))}" target="_blank" rel="noopener">Poser une question</a>`;
+  } else if (r.buyUrl) {
+    cta += `<a class="btn btn-accent" href="${escapeHtml(r.buyUrl)}" target="_blank" rel="noopener noreferrer">${r.price === 0 ? 'Télécharger gratuitement' : (price ? 'Acheter — ' + escapeHtml(price) : 'Voir')}</a>`;
+    cta += `<a class="btn btn-ghost" href="${escapeHtml(shopWhatsappLink(r))}" target="_blank" rel="noopener">Poser une question</a>`;
+  } else {
+    cta += `<a class="btn btn-accent" href="${escapeHtml(shopWhatsappLink(r))}" target="_blank" rel="noopener">${price && r.price > 0 ? 'Commander — ' + escapeHtml(price) : (r.price === 0 ? 'Demander l’accès' : 'Me contacter à ce sujet')}</a>`;
+  }
+  const videos = r.videos || [];
+  const hasLocked = videos.some(v => v.locked);
+  const lessonsHtml = videos.length ? `
+    <div class="res-lessons">
+      <h4>Programme <span>· ${videos.length} vidéo${videos.length > 1 ? 's' : ''}</span></h4>
+      <ol>${videos.map((v, i) => v.locked
+        ? `<li><div class="lesson locked"><span class="lesson-idx">🔒</span><span class="lesson-title">${escapeHtml(v.title)}</span><span class="lesson-dur">${escapeHtml(v.duration || '')}</span></div></li>`
+        : `<li><button type="button" class="lesson" data-lesson="${i}"><span class="lesson-idx">▶</span><span class="lesson-title">${escapeHtml(v.title)}</span>${v.preview && r.price !== 0 ? '<span class="lesson-free">Aperçu</span>' : ''}<span class="lesson-dur">${escapeHtml(v.duration || '')}</span></button></li>`).join('')}</ol>
+      ${hasLocked ? '<p class="lesson-note">🔒 Les leçons verrouillées te sont envoyées après l\u2019achat.</p>' : ''}
+    </div>` : '';
+  const box = document.getElementById('res-modal-box');
+  box.innerHTML = `
+    <button type="button" class="res-close" id="res-close" aria-label="Fermer">&times;</button>
+    <div class="res-gallery">
+      <div class="res-main">${imgs.length ? `<img id="res-main-img" src="${escapeHtml(imgs[0])}" alt="${escapeHtml(r.title)}">` : `<span class="shop-cover-ph">${escapeHtml((r.title || '?').charAt(0))}</span>`}</div>
+      ${imgs.length > 1 ? `<div class="res-thumbs">${imgs.map((src, i) => `<button type="button" class="${i === 0 ? 'active' : ''}" data-res-thumb="${i}" aria-label="Image ${i + 1}"><img src="${escapeHtml(src)}" alt=""></button>`).join('')}</div>` : ''}
+    </div>
+    <div class="res-info">
+      <div class="res-meta">${r.category ? `<span class="tag">${escapeHtml(r.category)}</span>` : ''}${r.featured ? '<span class="tag">★ Populaire</span>' : ''}</div>
+      <h3>${escapeHtml(r.title)}</h3>
+      ${price ? `<div class="res-price ${r.price === 0 ? 'free' : ''}">${escapeHtml(price)}</div>` : ''}
+      <p class="res-desc">${escapeHtml(r.description)}</p>
+      ${r.details ? `<div class="res-details">${escapeHtml(r.details)}</div>` : ''}
+      ${tags.length ? `<div class="tech-row">${tags.map(t => `<span class="tech-chip">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+      ${lessonsHtml}
+      <div class="res-cta">${cta}</div>
+    </div>`;
+  box.querySelectorAll('[data-res-thumb]').forEach(b => b.addEventListener('click', () => {
+    const main = box.querySelector('.res-main');
+    main.classList.remove('playing');
+    main.innerHTML = `<img id="res-main-img" src="${escapeHtml(imgs[parseInt(b.dataset.resThumb, 10)])}" alt="${escapeHtml(r.title)}">`;
+    box.querySelectorAll('[data-lesson]').forEach(x => x.classList.remove('active'));
+    box.querySelectorAll('[data-res-thumb]').forEach(x => x.classList.toggle('active', x === b));
+  }));
+  box.querySelectorAll('[data-lesson]').forEach(btn => btn.addEventListener('click', () => {
+    const v = videos[parseInt(btn.dataset.lesson, 10)];
+    const e = toEmbedUrl(v.url);
+    const main = box.querySelector('.res-main');
+    const sep = e.url.includes('?') ? '&' : '?';
+    main.classList.add('playing');
+    main.innerHTML = e.iframe
+      ? `<iframe src="${escapeHtml(e.url + sep + 'autoplay=1')}" title="${escapeHtml(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+      : `<video src="${escapeHtml(e.url)}" controls autoplay playsinline controlsList="nodownload"></video>`;
+    box.querySelectorAll('[data-lesson]').forEach(b => b.classList.toggle('active', b === btn));
+    if (window.innerWidth <= 820) main.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }));
+  const buyNow = document.getElementById('res-buy-now');
+  if (buyNow) buyNow.addEventListener('click', () => showCheckoutForm(r, box));
+  resModalLastFocus = document.activeElement;
+  const modal = document.getElementById('res-modal');
+  modal.dataset.order = '';
+  box.classList.remove('order-view');
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  document.getElementById('res-close').addEventListener('click', closeResource);
+  document.getElementById('res-close').focus();
+}
+function closeResource() {
+  const m = document.querySelector('#res-modal-box .res-main');
+  if (m) m.innerHTML = ''; // arrête la lecture
+  document.getElementById('res-modal').classList.add('hidden');
+  document.body.style.overflow = '';
+  if (resModalLastFocus && resModalLastFocus.focus) resModalLastFocus.focus();
+}
+document.getElementById('res-modal').addEventListener('click', e => { if (e.target.id === 'res-modal') (e.currentTarget.dataset.order === '1' ? closeOrderView() : closeResource()); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('res-modal').classList.contains('hidden')) (document.getElementById('res-modal').dataset.order === '1' ? closeOrderView() : closeResource()); });
+
+
+/* ==========================================================================
+   Paiement SasPay : formulaire, retour de paiement, accès à l'achat
+   ========================================================================== */
+function showCheckoutForm(r, box) {
+  const cta = box.querySelector('.res-cta');
+  cta.innerHTML = `
+    <form class="res-checkout" id="res-checkout" novalidate>
+      <p class="res-checkout-title">Paiement sécurisé — ${escapeHtml(formatPrice(r))}</p>
+      <div class="field"><label for="co-name">Nom complet</label><input id="co-name" autocomplete="name" maxlength="200" required></div>
+      <div class="field"><label for="co-email">Email (tu y recevras ton accès)</label><input id="co-email" type="email" autocomplete="email" maxlength="200" required></div>
+      <div class="field"><label for="co-phone">Téléphone Mobile Money (optionnel)</label><input id="co-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+229…" maxlength="30"></div>
+      <p class="form-error hidden" id="co-error"></p>
+      <button class="btn btn-accent" type="submit" id="co-submit" style="width:100%;">Payer maintenant</button>
+      <p class="form-note">Tu seras redirigé vers la page de paiement SasPay (Mobile Money, carte…).</p>
+    </form>`;
+  document.getElementById('co-name').focus();
+  document.getElementById('res-checkout').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = document.getElementById('co-error');
+    const btn = document.getElementById('co-submit');
+    err.classList.add('hidden');
+    btn.disabled = true; btn.textContent = 'Redirection…';
+    try {
+      const out = await api('/orders', { method: 'POST', body: JSON.stringify({
+        resourceId: r.id,
+        name: document.getElementById('co-name').value,
+        email: document.getElementById('co-email').value,
+        phone: document.getElementById('co-phone').value
+      }) });
+      window.location.href = out.checkoutUrl;
+    } catch (ex) {
+      err.textContent = ex.message; err.classList.remove('hidden');
+      btn.disabled = false; btn.textContent = 'Payer maintenant';
+    }
+  });
+}
+
+function playInto(main, v) {
+  const e = toEmbedUrl(v.url);
+  const sep = e.url.includes('?') ? '&' : '?';
+  main.classList.add('playing');
+  main.innerHTML = e.iframe
+    ? `<iframe src="${escapeHtml(e.url + sep + 'autoplay=1')}" title="${escapeHtml(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+    : `<video src="${escapeHtml(e.url)}" controls autoplay playsinline controlsList="nodownload"></video>`;
+}
+
+let orderPollTimer = null;
+function closeOrderView() {
+  clearTimeout(orderPollTimer);
+  const m = document.querySelector('#res-modal-box .res-main');
+  if (m) m.innerHTML = '';
+  document.getElementById('res-modal').classList.add('hidden');
+  document.body.style.overflow = '';
+  const u = new URL(window.location.href);
+  u.searchParams.delete('commande');
+  history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+
+async function openOrderView(token) {
+  const modal = document.getElementById('res-modal');
+  const box = document.getElementById('res-modal-box');
+  let tries = 0;
+  const shell = (inner) => {
+    box.classList.add('order-view');
+    box.innerHTML = `<button type="button" class="res-close" id="res-close" aria-label="Fermer">&times;</button>${inner}`;
+    document.getElementById('res-close').addEventListener('click', closeOrderView);
+  };
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  // l'Échap / le clic sur le fond ferment la vue de commande aussi
+  modal.dataset.order = '1';
+
+  async function poll() {
+    let o;
+    try { o = await api('/orders/by-token/' + encodeURIComponent(token)); }
+    catch (e) { shell(`<div class="order-msg"><h3>Commande introuvable</h3><p>${escapeHtml(e.message)}</p><button class="btn btn-ghost" id="order-ok">Fermer</button></div>`); document.getElementById('order-ok').addEventListener('click', closeOrderView); return; }
+
+    if (o.status === 'PENDING') {
+      shell(`<div class="order-msg"><div class="order-spinner" aria-hidden="true"></div><h3>Vérification de ton paiement…</h3>
+        <p>Si tu as validé le paiement sur ton téléphone, cela prend quelques secondes. Cette page se met à jour toute seule.</p></div>`);
+      if (++tries < 40) orderPollTimer = setTimeout(poll, 3000);
+      else shell(`<div class="order-msg"><h3>Paiement non confirmé pour l'instant</h3><p>Si tu as été débité, ne t'inquiète pas : recharge cette page dans quelques minutes, ou garde ce lien et contacte-moi.</p><button class="btn btn-accent" id="order-reload">Vérifier à nouveau</button></div>`);
+      const rl = document.getElementById('order-reload'); if (rl) rl.addEventListener('click', () => { tries = 0; poll(); });
+      return;
+    }
+    if (o.status === 'FAILED') {
+      shell(`<div class="order-msg"><h3>Le paiement n'a pas abouti</h3><p>Aucun montant n'a été débité pour « ${escapeHtml(o.title)} ». Tu peux réessayer depuis la boutique.</p><button class="btn btn-accent" id="order-ok">Retour à la boutique</button></div>`);
+      document.getElementById('order-ok').addEventListener('click', () => { closeOrderView(); document.getElementById('boutique').scrollIntoView({ behavior: 'smooth' }); });
+      return;
+    }
+    // PAYÉ
+    const res = o.resource || { title: o.title, videos: [], description: '' };
+    const videos = res.videos || [];
+    shell(`
+      <div class="res-gallery">
+        <div class="res-main">${res.cover ? `<img src="${escapeHtml(res.cover)}" alt="">` : `<span class="shop-cover-ph">✓</span>`}</div>
+      </div>
+      <div class="res-info">
+        <div class="res-meta"><span class="tag paid">✓ Paiement confirmé</span></div>
+        <h3>${escapeHtml(res.title)}</h3>
+        <p class="res-desc">Merci ${escapeHtml(o.buyerName || '')} ! Voici ton accès. <strong>Garde ce lien</strong> (il t'a aussi été envoyé par email) pour revenir quand tu veux.</p>
+        ${res.details ? `<div class="res-details">${escapeHtml(res.details)}</div>` : ''}
+        ${videos.length ? `<div class="res-lessons"><h4>Tes vidéos <span>· ${videos.length}</span></h4><ol>${videos.map((v, i) => `<li><button type="button" class="lesson" data-lesson="${i}"><span class="lesson-idx">▶</span><span class="lesson-title">${escapeHtml(v.title)}</span><span class="lesson-dur">${escapeHtml(v.duration || '')}</span></button></li>`).join('')}</ol></div>` : ''}
+        <div class="res-cta">
+          ${res.deliveryUrl ? `<a class="btn btn-accent" href="${escapeHtml(res.deliveryUrl)}" target="_blank" rel="noopener noreferrer">Télécharger mes fichiers</a>` : ''}
+          <button type="button" class="btn btn-ghost" id="order-copy">Copier mon lien d'accès</button>
+        </div>
+      </div>`);
+    box.querySelectorAll('[data-lesson]').forEach(btn => btn.addEventListener('click', () => {
+      playInto(box.querySelector('.res-main'), videos[parseInt(btn.dataset.lesson, 10)]);
+      box.querySelectorAll('[data-lesson]').forEach(b => b.classList.toggle('active', b === btn));
+      if (window.innerWidth <= 820) box.querySelector('.res-main').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }));
+    document.getElementById('order-copy').addEventListener('click', async () => {
+      const url = window.location.origin + '/?commande=' + encodeURIComponent(token);
+      try { await navigator.clipboard.writeText(url); toast('Lien copié'); } catch (e) { toast(url); }
+    });
+  }
+  poll();
+}
+
+// Retour depuis SasPay (ou lien d'accès ouvert plus tard) : ?commande=<token>
+(function handleOrderReturn() {
+  const token = new URL(window.location.href).searchParams.get('commande');
+  if (token && /^[a-f0-9]{48}$/.test(token)) openOrderView(token);
+})();
+
+/* ---------- Admin : commandes ---------- */
+async function loadOrders() {
+  const list = document.getElementById('admin-orders-list');
+  try {
+    const rows = await api('/orders');
+    const paid = rows.filter(o => o.status === 'PAID');
+    const total = paid.reduce((t, o) => t + o.amount, 0);
+    document.getElementById('orders-summary').innerHTML = `
+      <div class="ov-card"><span class="ov-num">${paid.length}</span><span class="ov-label">Ventes</span></div>
+      <div class="ov-card"><span class="ov-num">${new Intl.NumberFormat('fr-FR').format(total)}</span><span class="ov-label">Total encaissé (${escapeHtml(paid[0] ? paid[0].currency : 'FCFA')})</span></div>
+      <div class="ov-card"><span class="ov-num">${rows.filter(o => o.status === 'PENDING').length}</span><span class="ov-label">En attente</span></div>
+      <div class="ov-card"><span class="ov-num">${rows.filter(o => o.status === 'FAILED').length}</span><span class="ov-label">Échouées</span></div>`;
+    const label = { PAID: 'Payée', PENDING: 'En attente', FAILED: 'Échouée' };
+    list.innerHTML = rows.length ? rows.map(o => `
+      <div class="admin-list-item">
+        <div class="admin-avatar">${escapeHtml((o.buyer_name || '?').charAt(0))}</div>
+        <div class="info"><strong>${escapeHtml(o.resource_title)} — ${escapeHtml(new Intl.NumberFormat('fr-FR').format(o.amount))} ${escapeHtml(o.currency)}</strong>
+          <span>${escapeHtml(o.buyer_name)} · ${escapeHtml(o.buyer_email)}${o.buyer_phone ? ' · ' + escapeHtml(o.buyer_phone) : ''} · ${new Date(o.created_at).toLocaleString('fr-FR')}</span></div>
+        <span class="order-badge ${escapeHtml(o.status.toLowerCase())}">${escapeHtml(label[o.status] || o.status)}</span>
+      </div>`).join('') : '<p class="empty-state">Aucune commande pour l’instant.</p>';
+  } catch (e) { list.innerHTML = `<p class="empty-state">${escapeHtml(e.message)}</p>`; }
+}
+
+/* ---------- Admin : boutique ---------- */
+function renderResVideos() {
+  const box = document.getElementById('res-videos-list');
+  if (!box) return;
+  box.innerHTML = resVideos.map((v, i) => `
+    <div class="lesson-edit" data-i="${i}">
+      <span class="lesson-n">${String(i + 1).padStart(2, '0')}</span>
+      <div class="lesson-fields">
+        <input data-f="title" value="${escapeHtml(v.title)}" placeholder="Titre de la leçon" maxlength="200" aria-label="Titre de la leçon ${i + 1}">
+        <input data-f="url" value="${escapeHtml(v.url)}" placeholder="https://youtu.be/…" aria-label="Lien de la vidéo ${i + 1}">
+        <div class="lesson-line">
+          <input data-f="duration" value="${escapeHtml(v.duration)}" placeholder="Durée (ex: 12:30)" maxlength="20" aria-label="Durée">
+          <label class="lesson-preview"><input type="checkbox" data-f="preview" ${v.preview ? 'checked' : ''}> Aperçu gratuit</label>
+        </div>
+      </div>
+      <div class="lesson-tools">
+        <button type="button" class="link-btn" data-move="-1" aria-label="Monter" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="link-btn" data-move="1" aria-label="Descendre" ${i === resVideos.length - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" class="link-btn danger" data-rm aria-label="Retirer">×</button>
+      </div>
+    </div>`).join('');
+  box.querySelectorAll('.lesson-edit').forEach(row => {
+    const i = parseInt(row.dataset.i, 10);
+    row.querySelectorAll('[data-f]').forEach(inp => inp.addEventListener('input', () => {
+      resVideos[i][inp.dataset.f] = inp.type === 'checkbox' ? inp.checked : inp.value;
+    }));
+    row.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => {
+      const j = i + parseInt(b.dataset.move, 10);
+      if (j < 0 || j >= resVideos.length) return;
+      [resVideos[i], resVideos[j]] = [resVideos[j], resVideos[i]];
+      renderResVideos();
+    }));
+    row.querySelector('[data-rm]').addEventListener('click', () => { resVideos.splice(i, 1); renderResVideos(); });
+  });
+}
+document.getElementById('res-add-video').addEventListener('click', () => {
+  if (resVideos.length >= 40) { toast('Maximum 40 vidéos.'); return; }
+  resVideos.push({ title: '', url: '', duration: '', preview: resVideos.length === 0 });
+  renderResVideos();
+  const last = document.querySelectorAll('#res-videos-list .lesson-edit input[data-f="title"]');
+  if (last.length) last[last.length - 1].focus();
+});
+
+let resImages = [];
+let resVideos = [];
+let editingResourceId = null;
+const resEl = (id) => document.getElementById(id);
+
+function renderResGallery() {
+  const grid = resEl('res-gallery-grid');
+  grid.innerHTML = resImages.map((src, i) => `
+    <div class="thumb-wrap"><img src="${src}" alt="Image ${i + 1}"><button type="button" class="thumb-remove" data-res-remove="${i}" aria-label="Retirer">&times;</button></div>`).join('')
+    + (resImages.length < 5 ? '<button type="button" class="thumb-add" id="res-add-photo-btn">+ Ajouter<br>une image</button>' : '');
+  grid.querySelectorAll('[data-res-remove]').forEach(b => b.addEventListener('click', () => { resImages.splice(parseInt(b.dataset.resRemove, 10), 1); renderResGallery(); }));
+  const add = resEl('res-add-photo-btn');
+  if (add) add.addEventListener('click', () => resEl('res-image-input').click());
+}
+resEl('res-image-input').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []).slice(0, 5 - resImages.length);
+  for (const f of files) {
+    try { resImages.push(await compressImage(f, 1400, 0.82)); } catch (err) { toast('Image illisible : ' + f.name); }
+  }
+  e.target.value = '';
+  renderResGallery();
+});
+
+function resetResourceForm() {
+  editingResourceId = null;
+  resImages = [];
+  resVideos = [];
+  renderResVideos();
+  ['res-title', 'res-category', 'res-desc', 'res-details', 'res-price', 'res-buy', 'res-tags', 'res-delivery'].forEach(id => { resEl(id).value = ''; });
+  resEl('res-currency').value = 'FCFA';
+  resEl('res-featured').checked = false;
+  resEl('res-form-heading').textContent = 'Ajouter une ressource';
+  resEl('res-save').textContent = 'Ajouter la ressource';
+  resEl('res-cancel').classList.add('hidden');
+  renderResGallery();
+}
+resEl('res-cancel').addEventListener('click', resetResourceForm);
+
+resEl('res-save').addEventListener('click', async () => {
+  const payload = {
+    title: resEl('res-title').value.trim(),
+    category: resEl('res-category').value.trim(),
+    description: resEl('res-desc').value.trim(),
+    details: resEl('res-details').value.trim(),
+    price: resEl('res-price').value.trim() === '' ? null : Number(resEl('res-price').value),
+    currency: resEl('res-currency').value.trim() || 'FCFA',
+    buyUrl: resEl('res-buy').value.trim(),
+    deliveryUrl: resEl('res-delivery').value.trim(),
+    tags: resEl('res-tags').value.trim(),
+    featured: resEl('res-featured').checked,
+    images: resImages,
+    videos: resVideos.filter(v => v.title.trim() || v.url.trim())
+  };
+  if (!payload.title || !payload.description) { toast('Titre et description requis.'); return; }
+  const btn = resEl('res-save');
+  btn.disabled = true;
+  try {
+    if (editingResourceId) {
+      const updated = await api('/resources/' + editingResourceId, { method: 'PUT', body: JSON.stringify(payload) });
+      resources = resources.map(r => r.id === updated.id ? updated : r);
+      toast('Ressource modifiée');
+    } else {
+      resources.unshift(await api('/resources', { method: 'POST', body: JSON.stringify(payload) }));
+      toast('Ressource ajoutée');
+    }
+    resources.sort((x, y) => (y.featured - x.featured) || (new Date(y.createdAt) - new Date(x.createdAt)));
+    resetResourceForm();
+    renderShop();
+    renderAdminResources();
+  } catch (e) { toast(e.message); }
+  finally { btn.disabled = false; }
+});
+
+function renderAdminResources() {
+  const list = resEl('admin-resources-list');
+  if (!list) return;
+  if (!resources.length) { list.innerHTML = '<p class="empty-state">Aucune ressource pour l’instant.</p>'; return; }
+  list.innerHTML = resources.map(r => `
+    <div class="admin-list-item">
+      ${r.images && r.images[0] ? `<img class="admin-thumb" src="${r.images[0]}" alt="">` : `<div class="admin-thumb ph">${escapeHtml((r.title || '?').charAt(0))}</div>`}
+      <div class="info"><strong>${escapeHtml(r.title)}${r.featured ? ' ★' : ''}</strong><span>${escapeHtml(r.category || 'Sans catégorie')} · ${escapeHtml(formatPrice(r) || 'Présentation')}</span></div>
+      <div class="admin-actions-inline">
+        <button class="link-btn" data-res-edit="${r.id}">Modifier</button>
+        <button class="link-btn danger" data-res-del="${r.id}">Supprimer</button>
+      </div>
+    </div>`).join('');
+  list.querySelectorAll('[data-res-edit]').forEach(b => b.addEventListener('click', () => {
+    const r = resources.find(x => x.id === parseInt(b.dataset.resEdit, 10));
+    if (!r) return;
+    if ((r.videos || []).some(v => v.locked)) { toast('Données incomplètes : recharge la page puis réessaie.'); return; }
+    editingResourceId = r.id;
+    resImages = (r.images || []).slice();
+    resVideos = (r.videos || []).filter(v => !v.locked).map(v => ({ title: v.title || '', url: v.url || '', duration: v.duration || '', preview: !!v.preview }));
+    renderResVideos();
+    resEl('res-title').value = r.title; resEl('res-category').value = r.category;
+    resEl('res-desc').value = r.description; resEl('res-details').value = r.details;
+    resEl('res-price').value = r.price === null ? '' : r.price; resEl('res-currency').value = r.currency;
+    resEl('res-buy').value = r.buyUrl; resEl('res-delivery').value = r.deliveryUrl || ''; resEl('res-tags').value = r.tags; resEl('res-featured').checked = !!r.featured;
+    resEl('res-form-heading').textContent = 'Modifier la ressource';
+    resEl('res-save').textContent = 'Enregistrer les modifications';
+    resEl('res-cancel').classList.remove('hidden');
+    renderResGallery();
+    resEl('res-form-heading').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+  list.querySelectorAll('[data-res-del]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Supprimer cette ressource ?')) return;
+    try {
+      await api('/resources/' + b.dataset.resDel, { method: 'DELETE' });
+      resources = resources.filter(r => r.id !== parseInt(b.dataset.resDel, 10));
+      renderShop(); renderAdminResources(); toast('Ressource supprimée');
+    } catch (e) { toast(e.message); }
+  }));
+}
+
 async function init() {
   try {
-    const [settingsData, projectsData, reviewsData, futureData] = await Promise.all([
+    const [settingsData, projectsData, reviewsData, futureData, resourcesData] = await Promise.all([
       api('/settings'),
       api('/projects'),
       api('/reviews'),
-      api('/future-projects')
+      api('/future-projects'),
+      api('/resources').catch(() => [])
     ]);
     siteContent = settingsData || {};
     projects = projectsData || [];
     reviews = reviewsData || [];
     futureProjects = futureData || [];
+    resources = resourcesData || [];
   } catch (e) {
     console.error(e);
     toast("Impossible de charger les données du serveur.");
@@ -953,11 +1427,16 @@ async function init() {
   renderProjects();
   renderReviews();
   renderFutureProjects();
+  renderShop();
+  renderAdminResources();
+  renderResGallery();
+  renderResVideos();
   renderHeroStats();
   observeReveals();
   hidePreloader();
   try {
     await api('/auth/me');
+    window.__adminLoggedOut = false;
     document.getElementById('admin-panel').classList.remove('hidden');
   } catch (e) { /* pas connecté, normal pour un visiteur */ }
 }
@@ -1099,8 +1578,8 @@ async function tryLogin() {
   try {
     await api('/auth/login', { method: 'POST', body: JSON.stringify({ password }) });
     closeLogin();
+    window.__adminLoggedOut = false;
     document.getElementById('admin-panel').classList.remove('hidden');
-    document.getElementById('admin-panel').scrollIntoView({ behavior: 'smooth' });
     toast("Connecté en tant qu'administrateur.");
   } catch (e) {
     document.getElementById('login-error').textContent = e.message;
@@ -1109,21 +1588,89 @@ async function tryLogin() {
 }
 document.getElementById('exit-admin').addEventListener('click', async () => {
   try { await api('/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+  window.__adminLoggedOut = true;
   document.getElementById('admin-panel').classList.add('hidden');
+  document.getElementById('admin-return').classList.add('hidden');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 
-/* ---------- Admin tabs ---------- */
-document.querySelectorAll('.admin-tab').forEach(tab => {
-  tab.addEventListener('click', () => {
-    document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.admin-section').forEach(s => s.classList.remove('active'));
-    tab.classList.add('active');
-    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
-    if (tab.dataset.tab === 'stats') loadStats();
-    if (tab.dataset.tab === 'securite') loadPasskeys();
-  });
+/* ---------- Admin : navigation du tableau de bord ---------- */
+const ADMIN_TABS = {
+  'apercu': ['Aperçu', 'Résumé de ton portfolio.'],
+  'parametres': ['Profil', 'Photo, identité, contact et réseaux sociaux.'],
+  'projets-admin': ['Projets', 'Ajoute et modifie tes réalisations.'],
+  'boutique-admin': ['Boutique', 'Skins, templates, formations et compétences à vendre ou présenter.'],
+  'commandes-admin': ['Commandes', 'Les achats réglés via SasPay.'],
+  'future-admin': ['Projets à venir', 'Aperçus, likes et sondages pour tes visiteurs.'],
+  'avis-admin': ['Avis', 'Modère les avis laissés sur le site.'],
+  'stats': ['Statistiques', 'Qui visite ton portfolio, et d’où ils viennent.'],
+  'securite': ['Sécurité', 'Mot de passe et connexion par Face ID / empreinte.']
+};
+let adminStats = null;
+function setAdminTab(name) {
+  if (!ADMIN_TABS[name]) return;
+  document.querySelectorAll('.admin-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.admin-section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + name));
+  document.getElementById('admin-title').textContent = ADMIN_TABS[name][0];
+  document.getElementById('admin-subtitle').textContent = ADMIN_TABS[name][1];
+  const content = document.querySelector('.admin-content');
+  if (content) content.scrollTop = 0;
+  if (name === 'stats') loadStats();
+  if (name === 'securite') loadPasskeys();
+  if (name === 'apercu') loadOverviewStats();
+  if (name === 'commandes-admin') loadOrders();
+}
+document.querySelectorAll('.admin-tab').forEach(tab => tab.addEventListener('click', () => setAdminTab(tab.dataset.tab)));
+document.addEventListener('click', e => {
+  const g = e.target.closest && e.target.closest('[data-goto]');
+  if (g) setAdminTab(g.dataset.goto);
 });
+
+function renderAdminOverview() {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('ov-projects', projects.length);
+  set('ov-future', futureProjects.length);
+  set('ov-reviews', reviews.length);
+  set('ov-views', adminStats ? adminStats.viewsToday : '–');
+  const h = new Date().getHours();
+  set('ov-greeting', (h < 18 ? 'Bonjour' : 'Bonsoir') + (siteContent.name ? ', ' + siteContent.name.split(' ').slice(-1)[0].charAt(0) + siteContent.name.split(' ').slice(-1)[0].slice(1).toLowerCase() : '') + ' 👋');
+  const list = document.getElementById('ov-reviews-list');
+  if (!list) return;
+  list.innerHTML = reviews.length
+    ? reviews.slice(0, 3).map(r => `
+      <div class="admin-list-item">
+        <div class="admin-avatar">${escapeHtml((r.name || '?').trim().charAt(0))}</div>
+        <div class="info"><strong>${escapeHtml(r.name)} — ${starString(r.rating)}</strong><span>${escapeHtml(r.message)}</span></div>
+      </div>`).join('')
+    : '<p class="empty-state">Aucun avis pour l\'instant.</p>';
+}
+async function loadOverviewStats() {
+  try { adminStats = await api('/stats'); } catch (e) { adminStats = null; }
+  renderAdminOverview();
+}
+
+// Le panneau est une fenêtre plein écran : on bloque le défilement du site derrière,
+// et un bouton flottant permet d'y revenir après "Voir le site".
+(function adminPanelState() {
+  const panel = document.getElementById('admin-panel');
+  const back = document.getElementById('admin-return');
+  let wasAuthed = false;
+  new MutationObserver(() => {
+    const open = !panel.classList.contains('hidden');
+    if (open) {
+      wasAuthed = true; setAdminTab('apercu');
+      // L'admin connecté reçoit les liens des leçons verrouillées : on recharge la boutique.
+      api('/resources').then(d => { resources = d || []; renderShop(); renderAdminResources(); }).catch(() => {});
+    }
+    document.body.style.overflow = open ? 'hidden' : (mobileMenu.classList.contains('open') ? 'hidden' : '');
+    back.classList.toggle('hidden', open || !wasAuthed || window.__adminLoggedOut === true);
+  }).observe(panel, { attributes: true, attributeFilter: ['class'] });
+  const hide = () => panel.classList.add('hidden');
+  document.getElementById('admin-view-site').addEventListener('click', hide);
+  document.getElementById('admin-view-site-top').addEventListener('click', hide);
+  back.addEventListener('click', () => panel.classList.remove('hidden'));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.classList.contains('hidden') && document.getElementById('lightbox').classList.contains('hidden')) { /* Échap ne ferme pas l'admin : évite de perdre un formulaire */ } });
+})();
 
 function barRow(label, count, max) {
   const pct = max > 0 ? Math.max(4, Math.round((count / max) * 100)) : 0;
@@ -1435,8 +1982,8 @@ async function loginWithPasskey() {
     };
     await api('/auth/passkey/login-verify', { method: 'POST', body: JSON.stringify({ response: authResponse }) });
     closeLogin();
+    window.__adminLoggedOut = false;
     document.getElementById('admin-panel').classList.remove('hidden');
-    document.getElementById('admin-panel').scrollIntoView({ behavior: 'smooth' });
     toast('Connecté avec Face ID / empreinte.');
   } catch (e) {
     if (e.name === 'NotAllowedError') {
