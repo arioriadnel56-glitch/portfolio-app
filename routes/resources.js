@@ -1,0 +1,146 @@
+const express = require('express');
+const { pool } = require('../db');
+const { requireAuth } = require('../middleware/auth');
+const { MAX_SHORT, MAX_MEDIUM, trimTo, isSafeUrl, validateImagesArray } = require('../utils/validate');
+
+const jwt = require('jsonwebtoken');
+const saspay = require('../utils/saspay');
+const { ADMIN_COOKIE_NAME } = require('../utils/cookies');
+
+const router = express.Router();
+const MAX_VIDEOS = 40;
+
+// Le GET est public, mais les liens des leçons non gratuites ne doivent pas
+// fuiter : seul l'admin connecté les reçoit.
+function isAdmin(req) {
+  try {
+    const token = req.cookies && req.cookies[ADMIN_COOKIE_NAME];
+    return !!(token && jwt.verify(token, process.env.JWT_SECRET).admin);
+  } catch (e) { return false; }
+}
+
+function validateVideos(value) {
+  if (value === undefined || value === null) return { value: [] };
+  if (!Array.isArray(value)) return { error: 'Format des vidéos invalide.' };
+  if (value.length > MAX_VIDEOS) return { error: `Maximum ${MAX_VIDEOS} vidéos par ressource.` };
+  const out = [];
+  for (const v of value) {
+    if (!v || typeof v !== 'object') return { error: 'Une vidéo est invalide.' };
+    const title = trimTo(v.title, MAX_SHORT);
+    const url = trimTo(v.url, 500);
+    if (!title) return { error: 'Chaque vidéo doit avoir un titre.' };
+    if (!url || !/^https?:\/\//i.test(url)) return { error: `Le lien de la vidéo « ${title} » doit commencer par http:// ou https://.` };
+    out.push({ title, url, duration: trimTo(v.duration, 20), preview: v.preview === true });
+  }
+  return { value: out };
+}
+const MAX_RESOURCE_IMAGES = 5;
+
+function validateResourcePayload(body) {
+  const title = trimTo(body.title, MAX_SHORT);
+  const description = trimTo(body.description, MAX_MEDIUM);
+  const details = trimTo(body.details, 8000);
+  const category = trimTo(body.category, 60);
+  const tags = trimTo(body.tags, MAX_SHORT);
+  const currency = trimTo(body.currency, 12) || 'FCFA';
+  const buyUrl = trimTo(body.buyUrl, 500);
+  const deliveryUrl = trimTo(body.deliveryUrl, 500);
+
+  if (!title || !description) return { error: 'Titre et description requis.' };
+  if (!isSafeUrl(deliveryUrl)) return { error: 'Le lien de livraison doit commencer par http:// ou https://.' };
+  if (!isSafeUrl(buyUrl)) return { error: 'Le lien d’achat doit commencer par http:// ou https://.' };
+
+  // Prix : vide = présentation seule, 0 = gratuit, sinon entier positif.
+  let price = null;
+  if (body.price !== null && body.price !== undefined && String(body.price).trim() !== '') {
+    price = Number(body.price);
+    if (!Number.isInteger(price) || price < 0 || price > 100000000) return { error: 'Prix invalide (nombre entier positif).' };
+  }
+
+  const imagesResult = validateImagesArray(body.images);
+  if (imagesResult.error) return { error: imagesResult.error };
+  if (imagesResult.value.length > MAX_RESOURCE_IMAGES) return { error: `Maximum ${MAX_RESOURCE_IMAGES} images par ressource.` };
+
+  const videosResult = validateVideos(body.videos);
+  if (videosResult.error) return { error: videosResult.error };
+
+  return {
+    value: {
+      videos: videosResult.value,
+      title, description, details, category, tags, price, currency, buyUrl, deliveryUrl,
+      images: imagesResult.value, featured: body.featured === true
+    }
+  };
+}
+
+function format(r, admin) {
+  return {
+    id: r.id, title: r.title, description: r.description, details: r.details || '',
+    category: r.category || '', tags: r.tags || '', price: r.price, currency: r.currency,
+    buyUrl: r.buy_url || '', deliveryUrl: admin ? (r.delivery_url || '') : undefined,
+    payable: saspay.isConfigured() && r.price > 0 && !r.buy_url,
+    images: r.images || [],
+    videos: (r.videos || []).map(v => (admin || v.preview || r.price === 0) ? v : { title: v.title, duration: v.duration, preview: false, locked: true }), featured: r.featured, createdAt: r.created_at
+  };
+}
+
+router.get('/', async (req, res) => {
+  try {
+    const result = await pool.query('SELECT * FROM resources ORDER BY featured DESC, created_at DESC');
+    res.set('Cache-Control', 'no-cache');
+    const admin = isAdmin(req);
+    res.json(result.rows.map(r => format(r, admin)));
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Erreur serveur.' });
+  }
+});
+
+router.post('/', requireAuth, async (req, res) => {
+  const { error, value } = validateResourcePayload(req.body || {});
+  if (error) return res.status(400).json({ error });
+  try {
+    const r = await pool.query(
+      `INSERT INTO resources (title, description, details, category, tags, price, currency, buy_url, images, featured, videos, delivery_url)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [value.title, value.description, value.details || null, value.category || null, value.tags || null,
+        value.price, value.currency, value.buyUrl || null, JSON.stringify(value.images), value.featured, JSON.stringify(value.videos), value.deliveryUrl || null]
+    );
+    res.status(201).json(format(r.rows[0], true));
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Erreur serveur.' });
+  }
+});
+
+router.put('/:id', requireAuth, async (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+  const { error, value } = validateResourcePayload(req.body || {});
+  if (error) return res.status(400).json({ error });
+  try {
+    const r = await pool.query(
+      `UPDATE resources SET title=$1, description=$2, details=$3, category=$4, tags=$5, price=$6,
+       currency=$7, buy_url=$8, images=$9, featured=$10, videos=$11, delivery_url=$12, updated_at=now() WHERE id=$13 RETURNING *`,
+      [value.title, value.description, value.details || null, value.category || null, value.tags || null,
+        value.price, value.currency, value.buyUrl || null, JSON.stringify(value.images), value.featured, JSON.stringify(value.videos), value.deliveryUrl || null, req.params.id]
+    );
+    if (r.rowCount === 0) return res.status(404).json({ error: 'Ressource introuvable.' });
+    res.json(format(r.rows[0], true));
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Erreur serveur.' });
+  }
+});
+
+router.delete('/:id', requireAuth, async (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+  try {
+    await pool.query('DELETE FROM resources WHERE id=$1', [req.params.id]);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Erreur serveur.' });
+  }
+});
+
+module.exports = router;
