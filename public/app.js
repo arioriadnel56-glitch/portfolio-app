@@ -1200,6 +1200,7 @@ async function openOrderView(token) {
         <p class="res-desc">Merci ${escapeHtml(o.buyerName || '')} ! Voici ton accès. <strong>Garde ce lien</strong> (il t'a aussi été envoyé par email) pour revenir quand tu veux.</p>
         ${res.details ? `<div class="res-details">${escapeHtml(res.details)}</div>` : ''}
         ${videos.length ? `<div class="res-lessons"><h4>Tes vidéos <span>· ${videos.length}</span></h4><ol>${videos.map((v, i) => `<li><button type="button" class="lesson" data-lesson="${i}"><span class="lesson-idx">▶</span><span class="lesson-title">${escapeHtml(v.title)}</span><span class="lesson-dur">${escapeHtml(v.duration || '')}</span></button></li>`).join('')}</ol></div>` : ''}
+        ${(res.files || []).length ? `<div class="res-lessons"><h4>Tes fichiers <span>· ${res.files.length}</span></h4><ol>${res.files.map(f => `<li><a class="lesson" href="${API}/orders/by-token/${encodeURIComponent(token)}/files/${f.id}" download><span class="lesson-idx">⬇</span><span class="lesson-title">${escapeHtml(f.name)}</span><span class="lesson-dur">${fmtSize(f.size)}</span></a></li>`).join('')}</ol></div>` : ''}
         <div class="res-cta">
           ${res.deliveryUrl ? `<a class="btn btn-accent" href="${escapeHtml(res.deliveryUrl)}" target="_blank" rel="noopener noreferrer">Télécharger mes fichiers</a>` : ''}
           <button type="button" class="btn btn-ghost" id="order-copy">Copier mon lien d'accès</button>
@@ -1313,6 +1314,43 @@ resEl('res-image-input').addEventListener('change', async (e) => {
   renderResGallery();
 });
 
+
+/* ---------- Admin : fichiers vendus ---------- */
+const fmtSize = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko';
+async function renderResFiles() {
+  const box = document.getElementById('res-files-list');
+  const add = document.getElementById('res-add-file');
+  document.getElementById('res-files-hint').classList.toggle('hidden', !!editingResourceId);
+  add.classList.toggle('hidden', !editingResourceId);
+  if (!editingResourceId) { box.innerHTML = ''; return; }
+  try {
+    const files = await api('/resources/' + editingResourceId + '/files');
+    box.innerHTML = files.map(f => `<div class="lesson-edit" style="display:flex;gap:10px;align-items:center;justify-content:space-between;">
+      <span>📄 ${escapeHtml(f.name)} <small>· ${fmtSize(f.size)}</small></span>
+      <button type="button" class="link-btn danger" data-file-del="${f.id}">Retirer</button></div>`).join('');
+    box.querySelectorAll('[data-file-del]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Retirer ce fichier ?')) return;
+      try { await api('/resources/' + editingResourceId + '/files/' + b.dataset.fileDel, { method: 'DELETE' }); renderResFiles(); }
+      catch (e) { toast(e.message); }
+    }));
+  } catch (e) { box.innerHTML = `<p class="admin-hint">${escapeHtml(e.message)}</p>`; }
+}
+document.getElementById('res-add-file').addEventListener('click', () => document.getElementById('res-file-input').click());
+document.getElementById('res-file-input').addEventListener('change', async (e) => {
+  const btn = document.getElementById('res-add-file');
+  const id = editingResourceId;
+  for (const f of Array.from(e.target.files)) {
+    if (f.size > 40 * 1024 * 1024) { toast(f.name + ' dépasse 40 Mo.'); continue; }
+    btn.disabled = true; btn.textContent = 'Envoi de ' + f.name + '…';
+    try {
+      await api('/resources/' + id + '/files?name=' + encodeURIComponent(f.name), { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } });
+      toast(f.name + ' ajouté');
+    } catch (err) { toast(err.message); }
+  }
+  e.target.value = ''; btn.disabled = false; btn.textContent = '+ Ajouter un fichier';
+  renderResFiles();
+});
+
 function resetResourceForm() {
   editingResourceId = null;
   resImages = [];
@@ -1325,6 +1363,7 @@ function resetResourceForm() {
   resEl('res-save').textContent = 'Ajouter la ressource';
   resEl('res-cancel').classList.add('hidden');
   renderResGallery();
+  renderResFiles();
 }
 resEl('res-cancel').addEventListener('click', resetResourceForm);
 
@@ -1346,19 +1385,23 @@ resEl('res-save').addEventListener('click', async () => {
   if (!payload.title || !payload.description) { toast('Titre et description requis.'); return; }
   const btn = resEl('res-save');
   btn.disabled = true;
+  let justCreated = null;
   try {
     if (editingResourceId) {
       const updated = await api('/resources/' + editingResourceId, { method: 'PUT', body: JSON.stringify(payload) });
       resources = resources.map(r => r.id === updated.id ? updated : r);
       toast('Ressource modifiée');
     } else {
-      resources.unshift(await api('/resources', { method: 'POST', body: JSON.stringify(payload) }));
-      toast('Ressource ajoutée');
+      const created = await api('/resources', { method: 'POST', body: JSON.stringify(payload) });
+      resources.unshift(created);
+      toast('Ressource ajoutée — tu peux maintenant y ajouter des fichiers');
+      justCreated = created;
     }
     resources.sort((x, y) => (y.featured - x.featured) || (new Date(y.createdAt) - new Date(x.createdAt)));
     resetResourceForm();
     renderShop();
     renderAdminResources();
+    if (justCreated) { const b = document.querySelector('[data-res-edit="' + justCreated.id + '"]'); if (b) b.click(); }
   } catch (e) { toast(e.message); }
   finally { btn.disabled = false; }
 });
@@ -1392,6 +1435,7 @@ function renderAdminResources() {
     resEl('res-save').textContent = 'Enregistrer les modifications';
     resEl('res-cancel').classList.remove('hidden');
     renderResGallery();
+    renderResFiles();
     resEl('res-form-heading').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
   list.querySelectorAll('[data-res-del]').forEach(b => b.addEventListener('click', async () => {

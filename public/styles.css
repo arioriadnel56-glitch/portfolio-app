@@ -838,3 +838,4 @@ button.lesson:hover{background:var(--accent-soft);}
 .order-badge{font-family:'IBM Plex Mono',monospace;font-size:.72rem;padding:5px 12px;border-radius:30px;border:1px solid #2E2E2B;color:#B9B8B2;flex-shrink:0;}
 .order-badge.paid{color:#4FD98A;border-color:rgba(79,217,138,.4);background:rgba(79,217,138,.1);}
 .order-badge.failed{color:#F08A99;border-color:rgba(240,138,153,.4);}
+a.lesson{display:flex;align-items:center;gap:12px;width:100%;text-decoration:none;color:inherit;}

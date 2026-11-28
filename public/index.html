@@ -477,6 +477,13 @@
           <div class="admin-field"><label for="res-buy">Lien de paiement externe (optionnel — laisse vide pour utiliser SasPay)</label><input id="res-buy" placeholder="https://… (uniquement si tu n'utilises pas SasPay)"></div>
           <div class="admin-field"><label for="res-tags">Mots-clés (séparés par des virgules)</label><input id="res-tags" placeholder="ex: dark, minimal, mobile" maxlength="200"></div>
         </div>
+        <div class="admin-field" id="res-files-box">
+          <label>Fichiers vendus (PDF, ZIP, EPUB, MP4…, 40 Mo max chacun)</label>
+          <div id="res-files-list" class="lesson-edit-list"></div>
+          <p class="admin-hint" id="res-files-hint">Enregistre d'abord la ressource, puis modifie-la pour y ajouter des fichiers. Les fichiers ne sont téléchargeables qu'après paiement. Pour de longues vidéos, utilise plutôt YouTube « non répertoriée » ou Vimeo dans la section Vidéos.</p>
+          <input type="file" id="res-file-input" class="hidden" accept=".pdf,.zip,.epub,.mp4,.mp3,.docx,.xlsx,.pptx" multiple>
+          <button type="button" class="exit-admin hidden" id="res-add-file">+ Ajouter un fichier</button>
+        </div>
         <div class="admin-field"><label for="res-delivery">Lien de livraison après achat (fichier à télécharger : Drive, Dropbox, Mega…)</label><input id="res-delivery" placeholder="https://… (affiché uniquement à l'acheteur, après paiement)"></div>
         <label style="display:flex;align-items:center;gap:10px;margin:4px 0 18px;cursor:pointer;"><input type="checkbox" id="res-featured" style="width:auto;"> Mettre en avant (affichée en premier)</label>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
