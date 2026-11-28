@@ -279,3 +279,9 @@ La boutique utilise [SasPay](https://saspay.me) (checkout hébergé : Mobile Mon
 5. Admin → Boutique : mets un prix, laisse « Lien de paiement externe » vide, et ajoute (optionnel) un « Lien de livraison » (fichier) et des vidéos verrouillées.
 
 Après paiement, l'acheteur arrive sur `/?commande=…` : ses vidéos et son fichier se débloquent et un lien d'accès lui est envoyé par email (Resend). Suivi des ventes : Admin → Commandes. Le FCFA est envoyé à SasPay en XOF.
+
+### Vendre des PDF et des vidéos
+
+Admin → Boutique : enregistre la ressource, clique sur **Modifier**, puis **+ Ajouter un fichier** (PDF, ZIP, EPUB, MP4, MP3, DOCX, XLSX, PPTX — 40 Mo max, 20 fichiers max). Les fichiers sont stockés dans la base PostgreSQL et ne sont téléchargeables qu'avec le lien d'une commande payée.
+Pour de longues vidéos (cours), ne les stocke pas dans la base : héberge-les sur YouTube « non répertoriée » ou Vimeo et ajoute-les dans la section **Vidéos** (elles restent verrouillées jusqu'au paiement, sauf celles marquées « Aperçu »).
+Attention : la base gonfle avec les fichiers ; pour beaucoup de gros fichiers, utilise plutôt le champ « Lien de livraison » (Drive, Mega…).
