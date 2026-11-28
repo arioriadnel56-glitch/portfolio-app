@@ -134,7 +134,8 @@ router.get('/by-token/:token', async (req, res) => {
       const r = await pool.query('SELECT title, description, images, videos, delivery_url, details FROM resources WHERE id=$1', [order.resource_id]);
       if (r.rowCount) {
         const x = r.rows[0];
-        out.resource = { title: x.title, description: x.description, details: x.details || '', cover: (x.images || [])[0] || '', videos: x.videos || [], deliveryUrl: x.delivery_url || '' };
+        const f = await pool.query('SELECT id, name, size FROM resource_files WHERE resource_id=$1 ORDER BY id', [order.resource_id]);
+        out.resource = { files: f.rows, title: x.title, description: x.description, details: x.details || '', cover: (x.images || [])[0] || '', videos: x.videos || [], deliveryUrl: x.delivery_url || '' };
       }
     }
     res.json(out);
@@ -142,6 +143,25 @@ router.get('/by-token/:token', async (req, res) => {
     console.error(e);
     res.status(500).json({ error: 'Erreur serveur.' });
   }
+});
+
+
+// Téléchargement d'un fichier acheté : uniquement si la commande est payée.
+router.get('/by-token/:token/files/:fid', async (req, res) => {
+  if (!/^[a-f0-9]{48}$/.test(req.params.token) || !/^\d+$/.test(req.params.fid)) return res.status(404).end();
+  try {
+    const q = await pool.query(
+      `SELECT f.name, f.mime, f.data FROM orders o JOIN resource_files f ON f.resource_id = o.resource_id
+       WHERE o.token=$1 AND o.status='PAID' AND f.id=$2`, [req.params.token, req.params.fid]);
+    if (!q.rowCount) return res.status(404).json({ error: 'Fichier introuvable.' });
+    const f = q.rows[0];
+    res.set({
+      'Content-Type': f.mime,
+      'Content-Disposition': `attachment; filename="${f.name.replace(/[^\w.\- ]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+      'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store'
+    });
+    res.send(f.data);
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Erreur serveur.' }); }
 });
 
 router.get('/', requireAuth, async (req, res) => {

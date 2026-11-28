@@ -143,4 +143,50 @@ router.delete('/:id', requireAuth, async (req, res) => {
   }
 });
 
+
+// ---- Fichiers vendus (PDF, ZIP, vidéos MP4…) : stockés en base, jamais publics ----
+const FILE_TYPES = {
+  pdf: 'application/pdf', zip: 'application/zip', epub: 'application/epub+zip',
+  mp4: 'video/mp4', mp3: 'audio/mpeg', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+};
+const MAX_FILE_BYTES = 40 * 1024 * 1024;
+const rawFile = express.raw({ type: () => true, limit: MAX_FILE_BYTES });
+
+router.get('/:id/files', requireAuth, async (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+  try {
+    const q = await pool.query('SELECT id, name, size FROM resource_files WHERE resource_id=$1 ORDER BY id', [req.params.id]);
+    res.json(q.rows);
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Erreur serveur.' }); }
+});
+
+router.post('/:id/files', requireAuth, rawFile, async (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+  const name = String(req.query.name || '').replace(/[\\/\r\n"]/g, '_').slice(0, 150);
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  if (!name || !FILE_TYPES[ext]) return res.status(400).json({ error: 'Format non accepté (PDF, ZIP, EPUB, MP4, MP3, DOCX, XLSX, PPTX).' });
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Fichier vide.' });
+  try {
+    const n = await pool.query('SELECT COUNT(*)::int AS c FROM resource_files WHERE resource_id=$1', [req.params.id]);
+    if (n.rows[0].c >= 20) return res.status(400).json({ error: '20 fichiers maximum par ressource.' });
+    const q = await pool.query(
+      'INSERT INTO resource_files (resource_id, name, mime, size, data) VALUES ($1,$2,$3,$4,$5) RETURNING id, name, size',
+      [req.params.id, name, FILE_TYPES[ext], req.body.length, req.body]);
+    res.status(201).json(q.rows[0]);
+  } catch (e) {
+    console.error(e);
+    res.status(e.code === '23503' ? 404 : 500).json({ error: e.code === '23503' ? 'Ressource introuvable.' : 'Erreur serveur.' });
+  }
+});
+
+router.delete('/:id/files/:fid', requireAuth, async (req, res) => {
+  if (!/^\d+$/.test(req.params.id) || !/^\d+$/.test(req.params.fid)) return res.status(400).json({ error: 'Identifiant invalide.' });
+  try {
+    await pool.query('DELETE FROM resource_files WHERE id=$1 AND resource_id=$2', [req.params.fid, req.params.id]);
+    res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Erreur serveur.' }); }
+});
+
 module.exports = router;
