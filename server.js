@@ -36,8 +36,11 @@ app.use(helmet({
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-      imgSrc: ["'self'", 'data:'],
+      imgSrc: ["'self'", 'data:', 'https://i.ytimg.com'],
       connectSrc: ["'self'"],
+      // Lecteurs vidéo des "prochains projets" (YouTube / Vimeo) et vidéos directes.
+      frameSrc: ["'self'", 'https://www.youtube.com', 'https://www.youtube-nocookie.com', 'https://player.vimeo.com'],
+      mediaSrc: ["'self'", 'https:', 'data:'],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
       frameAncestors: ["'self'"]
@@ -123,14 +126,14 @@ if (ADMIN_ACCESS_PATH) {
   });
 }
 
-// Cache navigateur pour les fichiers statiques : les visites suivantes
-// n'ont plus besoin de retélécharger le CSS/JS/icônes déjà en cache.
-// index.html est exclu (maxAge 0) pour que les mises à jour du site
-// s'affichent immédiatement, sans cache agressif dessus.
+// Cache navigateur : les icônes (rarement modifiées) sont gardées 7 jours.
+// HTML / CSS / JS / manifest / service worker sont revalidés à chaque visite
+// (ETag : réponse 304 quasi instantanée si rien n'a changé), sinon une mise à
+// jour du site restait invisible jusqu'à 7 jours chez les visiteurs.
 app.use(express.static(path.join(__dirname, 'public'), {
   maxAge: '7d',
   setHeaders: (res, filePath) => {
-    if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+    if (/\.(html|js|css|json)$/.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
   }
 }));
 app.get('*', (req, res) => {
