@@ -91,3 +91,45 @@ CREATE TABLE IF NOT EXISTS passkeys (
   label TEXT,
   created_at TIMESTAMPTZ DEFAULT now()
 );
+
+-- Boutique / ressources : skins, templates, formations, compétences à présenter
+-- ou à vendre. price NULL = simple présentation (sur contact), 0 = gratuit.
+CREATE TABLE IF NOT EXISTS resources (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  details TEXT,
+  category TEXT,
+  tags TEXT,
+  price INT,
+  currency TEXT NOT NULL DEFAULT 'FCFA',
+  buy_url TEXT,
+  images JSONB NOT NULL DEFAULT '[]'::jsonb,
+  featured BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- Vidéos explicatives par formation : [{ title, url, duration, preview }]
+ALTER TABLE resources ADD COLUMN IF NOT EXISTS videos JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+-- Paiement en ligne (SasPay) : une ligne par tentative d'achat.
+-- Le "token" sert de clé d'accès à la page de commande (lien envoyé à l'acheteur).
+ALTER TABLE resources ADD COLUMN IF NOT EXISTS delivery_url TEXT;
+CREATE TABLE IF NOT EXISTS orders (
+  id SERIAL PRIMARY KEY,
+  token TEXT NOT NULL UNIQUE,
+  resource_id INT REFERENCES resources(id) ON DELETE SET NULL,
+  resource_title TEXT NOT NULL,
+  amount INT NOT NULL,
+  currency TEXT NOT NULL,
+  buyer_name TEXT NOT NULL,
+  buyer_email TEXT NOT NULL,
+  buyer_phone TEXT,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  session_id TEXT,
+  transaction_reference TEXT,
+  paid_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS orders_status_idx ON orders (status, created_at);
