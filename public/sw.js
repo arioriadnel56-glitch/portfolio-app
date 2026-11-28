@@ -1,5 +1,5 @@
-const CACHE_NAME = 'adnel-portfolio-v1';
-const APP_SHELL = ['/', '/index.html', '/app.js', '/manifest.json'];
+const CACHE_NAME = 'adnel-portfolio-v3';
+const APP_SHELL = ['/', '/index.html', '/styles.css', '/theme.js', '/app.js', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -30,10 +30,13 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+        // On ne garde en cache que les réponses valides (pas les erreurs 404/500).
+        if (response.ok && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+        }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request).then((hit) => hit || (event.request.mode === 'navigate' ? caches.match('/') : undefined)))
   );
 });

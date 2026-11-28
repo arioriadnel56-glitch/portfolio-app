@@ -1,12 +1,12 @@
 {
   "name": "ARIORI Adnel — Portfolio",
   "short_name": "Adnel",
-  "description": "Portfolio de ARIORI Adnel, Développeur Full-Stack Freelance",
+  "description": "Portfolio de ARIORI Adnel, Développeur Frontend Freelance",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#FAFAF9",
-  "theme_color": "#141414",
+  "background_color": "#F6F5F1",
+  "theme_color": "#111110",
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
