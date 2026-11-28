@@ -31,11 +31,15 @@ function validateProjectPayload(body) {
 
 router.get('/', async (req, res) => {
   try {
-    const result = await pool.query('SELECT * FROM projects ORDER BY created_at DESC');
-    // Change rarement (ajout/édition côté admin) : cache navigateur court
-    // pour éviter de retélécharger toutes les photos en base64 à chaque
-    // navigation dans le site pendant les 2 minutes qui suivent.
-    res.set('Cache-Control', 'private, max-age=120');
+    // La colonne "image" (ancienne vignette unique) est volontairement exclue :
+    // elle duplique images[0] et doublait le poids de la réponse (base64).
+    const result = await pool.query(
+      `SELECT id, title, description, category, technologies, link, github, images, created_at, updated_at
+       FROM projects ORDER BY created_at DESC`
+    );
+    // Revalidation à chaque chargement : une modification faite en admin doit
+    // être visible immédiatement (le serveur compresse déjà la réponse).
+    res.set('Cache-Control', 'no-cache');
     res.json(result.rows);
   } catch (e) {
     console.error(e);
