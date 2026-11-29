@@ -144,3 +144,9 @@ CREATE TABLE IF NOT EXISTS resource_files (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS resource_files_res_idx ON resource_files(resource_id);
+
+CREATE TABLE IF NOT EXISTS app_secrets (
+  name TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
