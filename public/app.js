@@ -1225,6 +1225,57 @@ async function openOrderView(token) {
   if (token && /^[a-f0-9]{48}$/.test(token)) openOrderView(token);
 })();
 
+
+/* ---------- Admin : clés de paiement ---------- */
+const PAY_FIELDS = [
+  ['SASPAY_API_KEY', 'Clé secrète SasPay', 'sk_test_… ou sk_live_…', true],
+  ['SASPAY_WEBHOOK_SECRET', 'Secret de signature du webhook', 'affiché une seule fois dans le dashboard SasPay', true],
+  ['ORIGIN', 'URL du site (retour après paiement)', 'https://ton-site.com (sans slash final)', false],
+  ['SASPAY_BASE_URL', 'URL de l\u2019API SasPay (avancé)', 'laisse vide : https://api.saspay.me/api/v1', false],
+  ['RESEND_API_KEY', 'Clé Resend (emails d\u2019accès aux acheteurs)', 're_…', true],
+  ['CONTACT_FROM_EMAIL', 'Expéditeur des emails', 'Adnel <contact@ton-domaine.com>', false]
+];
+const SRC_LABEL = { admin: 'enregistrée ici', env: 'variable d\u2019environnement', none: 'non définie' };
+async function loadPaymentSettings() {
+  const box = document.getElementById('pay-fields');
+  try {
+    const d = await api('/payment-settings');
+    const mode = document.getElementById('pay-mode');
+    mode.textContent = d.mode === 'live' ? 'MODE RÉEL' : d.mode === 'test' ? 'MODE TEST' : d.ready ? '' : 'NON CONFIGURÉ';
+    mode.className = 'order-badge' + (d.mode === 'live' ? ' paid' : '');
+    document.getElementById('pay-webhook').value = d.webhookUrl;
+    box.innerHTML = PAY_FIELDS.map(([k, label, ph, secret]) => {
+      const f = d.fields[k];
+      return `<div class="admin-field"><label for="pay-${k}">${escapeHtml(label)} <small style="opacity:.7">— ${SRC_LABEL[f.source]}${f.set ? ' : ' + escapeHtml(f.preview) : ''}</small></label>
+        <div style="display:flex;gap:8px;"><input id="pay-${k}" data-key="${k}" type="${secret ? 'password' : 'text'}" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(f.set ? 'Laisser vide = inchangé' : ph)}">
+        ${f.source === 'admin' ? `<button type="button" class="exit-admin" data-clear="${k}">Supprimer</button>` : ''}</div></div>`;
+    }).join('');
+    box.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Supprimer cette valeur enregistrée ?')) return;
+      try { await api('/payment-settings', { method: 'PUT', body: JSON.stringify({ [b.dataset.clear]: '' }) }); toast('Supprimée'); loadPaymentSettings(); resources = await api('/resources'); renderShop(); }
+      catch (e) { toast(e.message); }
+    }));
+  } catch (e) { box.innerHTML = `<p class="admin-hint">${escapeHtml(e.message)}</p>`; }
+}
+document.getElementById('pay-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(document.getElementById('pay-webhook').value); toast('URL copiée'); } catch (e) { toast('Copie impossible'); }
+});
+document.getElementById('pay-save').addEventListener('click', async () => {
+  const err = document.getElementById('pay-error');
+  err.classList.add('hidden');
+  const body = {};
+  document.querySelectorAll('#pay-fields input[data-key]').forEach(i => { if (i.value.trim()) body[i.dataset.key] = i.value.trim(); });
+  if (!Object.keys(body).length) { toast('Rien à enregistrer.'); return; }
+  const btn = document.getElementById('pay-save'); btn.disabled = true;
+  try {
+    await api('/payment-settings', { method: 'PUT', body: JSON.stringify(body) });
+    toast('Clés enregistrées');
+    await loadPaymentSettings();
+    resources = await api('/resources'); renderShop(); renderAdminResources();
+  } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+  finally { btn.disabled = false; }
+});
+
 /* ---------- Admin : commandes ---------- */
 async function loadOrders() {
   const list = document.getElementById('admin-orders-list');
@@ -1645,6 +1696,7 @@ const ADMIN_TABS = {
   'projets-admin': ['Projets', 'Ajoute et modifie tes réalisations.'],
   'boutique-admin': ['Boutique', 'Skins, templates, formations et compétences à vendre ou présenter.'],
   'commandes-admin': ['Commandes', 'Les achats réglés via SasPay.'],
+  'paiement-admin': ['Paiement', 'Clés et réglages de ton agrégateur de paiement.'],
   'future-admin': ['Projets à venir', 'Aperçus, likes et sondages pour tes visiteurs.'],
   'avis-admin': ['Avis', 'Modère les avis laissés sur le site.'],
   'stats': ['Statistiques', 'Qui visite ton portfolio, et d’où ils viennent.'],
@@ -1663,6 +1715,7 @@ function setAdminTab(name) {
   if (name === 'securite') loadPasskeys();
   if (name === 'apercu') loadOverviewStats();
   if (name === 'commandes-admin') loadOrders();
+  if (name === 'paiement-admin') loadPaymentSettings();
 }
 document.querySelectorAll('.admin-tab').forEach(tab => tab.addEventListener('click', () => setAdminTab(tab.dataset.tab)));
 document.addEventListener('click', e => {
