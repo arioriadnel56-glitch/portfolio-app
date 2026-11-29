@@ -10,8 +10,10 @@ if (!process.env.DATABASE_URL) {
 }
 
 const pool = new Pool({
+  max: process.env.VERCEL ? 3 : 10, // serverless : peu de connexions par instance
   connectionString: process.env.DATABASE_URL,
-  ssl: process.env.DATABASE_URL && process.env.DATABASE_URL.includes('localhost')
+  // DB_SSL=false pour une base sur ton propre serveur / docker-compose (sans SSL).
+  ssl: process.env.DB_SSL === 'false' || (process.env.DATABASE_URL && /@(localhost|127\.0\.0\.1|db)[:/]/.test(process.env.DATABASE_URL))
     ? false
     : { rejectUnauthorized: false }
 });
