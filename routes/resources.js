@@ -164,6 +164,7 @@ router.get('/:id/files', requireAuth, async (req, res) => {
 
 router.post('/:id/files', requireAuth, rawFile, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+  if (process.env.VERCEL) return res.status(501).json({ error: "Sur Vercel, l'envoi de fichiers est limité à 4,5 Mo. Utilise le champ « Lien de livraison » (Drive, Mega…)." });
   const name = String(req.query.name || '').replace(/[\\/\r\n"]/g, '_').slice(0, 150);
   const ext = (name.split('.').pop() || '').toLowerCase();
   if (!name || !FILE_TYPES[ext]) return res.status(400).json({ error: 'Format non accepté (PDF, ZIP, EPUB, MP4, MP3, DOCX, XLSX, PPTX).' });
