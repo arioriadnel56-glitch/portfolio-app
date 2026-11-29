@@ -1,9 +1,10 @@
 // Petit client SasPay (https://docs.saspay.me). Clé secrète : côté serveur uniquement.
 const crypto = require('crypto');
 
-const BASE = (process.env.SASPAY_BASE_URL || 'https://api.saspay.me/api/v1').replace(/\/+$/, '');
+const config = require('./config');
+const base = () => (config.get('SASPAY_BASE_URL') || 'https://api.saspay.me/api/v1').replace(/\/+$/, '');
 
-const isConfigured = () => !!process.env.SASPAY_API_KEY;
+const isConfigured = () => !!config.get('SASPAY_API_KEY');
 
 // "FCFA" n'est pas un code ISO : SasPay attend XOF (Bénin, UEMOA).
 function toIsoCurrency(c) {
@@ -14,10 +15,10 @@ function toIsoCurrency(c) {
 }
 
 async function call(path, options = {}) {
-  const res = await fetch(BASE + path, {
+  const res = await fetch(base() + path, {
     ...options,
     headers: {
-      'Authorization': `Bearer ${process.env.SASPAY_API_KEY}`,
+      'Authorization': `Bearer ${config.get('SASPAY_API_KEY')}`,
       'Content-Type': 'application/json',
       ...(options.headers || {})
     },
