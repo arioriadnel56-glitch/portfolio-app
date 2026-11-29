@@ -159,19 +159,29 @@ app.get('*', (req, res) => {
 const PORT = process.env.PORT || 3000;
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) {
-  console.error(
-    "ERREUR: JWT_SECRET est manquant ou trop court. Définis une valeur longue " +
-    "et aléatoire dans les variables d'environnement avant de démarrer en production."
-  );
-  process.exit(1);
+  const msg = "JWT_SECRET est manquant ou trop court. Définis une valeur longue et aléatoire dans les variables d'environnement.";
+  if (require.main === module) { console.error('ERREUR: ' + msg); process.exit(1); }
+  console.error('ERREUR: ' + msg);
 }
 
-init()
-  .then(() => require('./utils/config').load())
-  .then(() => {
-    app.listen(PORT, () => console.log(`Portfolio en ligne sur le port ${PORT}`));
-  })
-  .catch((e) => {
-    console.error('Échec de l\'initialisation de la base de données :', e);
-    process.exit(1);
-  });
+// Initialisation de la base (une seule fois par instance). Utilisée par le démarrage classique
+// ET par Vercel (api/index.js).
+let readyPromise = null;
+function ready() {
+  if (!readyPromise) {
+    readyPromise = init().then(() => require('./utils/config').load()).catch((e) => { readyPromise = null; throw e; });
+  }
+  return readyPromise;
+}
+
+if (require.main === module) {
+  ready()
+    .then(() => app.listen(PORT, () => console.log(`Portfolio en ligne sur le port ${PORT}`)))
+    .catch((e) => {
+      console.error('Échec de l\'initialisation de la base de données :', e);
+      process.exit(1);
+    });
+}
+
+module.exports = app;
+module.exports.ready = ready;

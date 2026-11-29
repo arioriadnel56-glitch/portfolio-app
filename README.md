@@ -289,3 +289,30 @@ Attention : la base gonfle avec les fichiers ; pour beaucoup de gros fichiers, u
 ### Configurer les clés depuis l'admin
 
 Admin → **Paiement** : saisis la clé secrète SasPay, le secret du webhook, l'URL du site et (optionnel) la clé Resend. Les valeurs sont chiffrées (AES-256-GCM, clé dérivée de `JWT_SECRET`) dans la table `app_secrets` et priment sur les variables d'environnement. Elles ne sont jamais renvoyées en clair (seuls les 4 derniers caractères s'affichent). Attention : si tu changes `JWT_SECRET`, les clés enregistrées deviennent illisibles et il faut les ressaisir. L'URL du webhook à coller dans le dashboard SasPay est affichée dans cet onglet.
+
+## Base de données indépendante
+
+Le site a besoin de PostgreSQL. Les tables se créent toutes seules au démarrage. Deux façons d'avoir ta propre base :
+
+**A. Base gratuite hébergée (le plus simple)** — crée un projet sur [Neon](https://neon.tech) ou [Supabase](https://supabase.com), copie l'URL de connexion (`postgresql://…`) et mets-la dans `DATABASE_URL` chez ton hébergeur. Rien d'autre à faire.
+
+**B. Sur ton propre serveur (VPS) avec Docker** — copie `.env.example` en `.env`, remplis `DB_PASSWORD`, `JWT_SECRET`, `ADMIN_PASSWORD`, puis `docker compose up -d --build`. La base vit dans le volume `pgdata` (sauvegarde : `docker compose exec db pg_dump -U portfolio portfolio > sauvegarde.sql`).
+
+Pour migrer tes données depuis l'ancienne base : `pg_dump ANCIENNE_URL > dump.sql` puis `psql NOUVELLE_URL < dump.sql`.
+
+## Déploiement sur Vercel
+
+1. Base : voir la section « Supabase » ci-dessous (ou Neon, avec l'URL « pooled connection »).
+2. Pousse le projet sur GitHub, puis Vercel → *Add New Project* → importe le dépôt (laisse le preset « Other », pas de build).
+3. Variables d'environnement (Settings → Environment Variables) : `DATABASE_URL`, `JWT_SECRET` (longue chaîne aléatoire), `ADMIN_PASSWORD`, `ORIGIN` (ex. `https://ton-site.vercel.app`), `RP_ID` (ton domaine) et `ADMIN_ACCESS_PATH`. Les clés SasPay/Resend se saisissent ensuite dans Admin → Paiement.
+4. Déploie. Les tables se créent à la première visite.
+
+Limites de Vercel : une requête ne peut pas dépasser **4,5 Mo** → l'envoi de PDF/MP4 depuis l'admin est désactivé (utilise « Lien de livraison » : Drive, Mega, Dropbox…) et les galeries de nombreuses grosses images peuvent échouer (ajoute-les par petits lots). Le service worker et les cookies fonctionnent normalement.
+
+## Base de données Supabase
+
+1. Supabase → ton projet → bouton **Connect** → onglet *Connection string* → choisis **Transaction pooler** (port **6543**, hôte `…pooler.supabase.com`).
+2. Copie l'URL et remplace `[YOUR-PASSWORD]` par le mot de passe de ta base (celui défini à la création du projet ; modifiable dans Project Settings → Database).
+3. Colle l'URL dans la variable `DATABASE_URL` (Vercel → Settings → Environment Variables).
+
+⚠️ N'utilise **pas** la « Direct connection » (`db.xxx.supabase.co:5432`) sur Vercel : elle est en IPv6 uniquement sur l'offre gratuite et la connexion échoue. Les tables se créent toutes seules au premier chargement (tu les verras dans Table Editor). Ne touche pas aux clés « anon » / « service_role » : ce site n'en a pas besoin pour la base.

@@ -1,0 +1,29 @@
+# Ton portfolio + ta propre base PostgreSQL, sur ton serveur (VPS).
+# Lancement :  docker compose up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: portfolio
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?définis DB_PASSWORD dans le fichier .env}
+      POSTGRES_DB: portfolio
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portfolio"]
+      interval: 5s
+      retries: 10
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://portfolio:${DB_PASSWORD}@db:5432/portfolio
+      DB_SSL: "false"
+    ports:
+      - "3000:3000"
+volumes:
+  pgdata:
