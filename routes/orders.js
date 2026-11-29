@@ -1,3 +1,4 @@
+const config = require('../utils/config');
 const express = require('express');
 const crypto = require('crypto');
 const { pool } = require('../db');
@@ -10,7 +11,7 @@ const router = express.Router();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function siteUrl(req) {
-  return (process.env.ORIGIN || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+  return (config.get('ORIGIN') || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
 }
 
 // Interroge SasPay pour une commande en attente et met la base à jour.
@@ -179,7 +180,7 @@ router.get('/', requireAuth, async (req, res) => {
 
 // Webhook SasPay : signé en HMAC-SHA256, corps brut requis (voir server.js).
 async function webhookHandler(req, res) {
-  const ok = saspay.verifyWebhook(req.rawBody, req.get('X-Webhook-Signature'), req.get('X-Webhook-Timestamp'), process.env.SASPAY_WEBHOOK_SECRET);
+  const ok = saspay.verifyWebhook(req.rawBody, req.get('X-Webhook-Signature'), req.get('X-Webhook-Timestamp'), config.get('SASPAY_WEBHOOK_SECRET'));
   if (!ok) return res.status(403).json({ error: 'Signature invalide.' });
   const event = req.body && req.body.event;
   res.json({ ok: true }); // répondre vite (timeout SasPay : 15 s)
