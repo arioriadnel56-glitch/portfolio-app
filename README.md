@@ -285,3 +285,7 @@ Après paiement, l'acheteur arrive sur `/?commande=…` : ses vidéos et son fic
 Admin → Boutique : enregistre la ressource, clique sur **Modifier**, puis **+ Ajouter un fichier** (PDF, ZIP, EPUB, MP4, MP3, DOCX, XLSX, PPTX — 40 Mo max, 20 fichiers max). Les fichiers sont stockés dans la base PostgreSQL et ne sont téléchargeables qu'avec le lien d'une commande payée.
 Pour de longues vidéos (cours), ne les stocke pas dans la base : héberge-les sur YouTube « non répertoriée » ou Vimeo et ajoute-les dans la section **Vidéos** (elles restent verrouillées jusqu'au paiement, sauf celles marquées « Aperçu »).
 Attention : la base gonfle avec les fichiers ; pour beaucoup de gros fichiers, utilise plutôt le champ « Lien de livraison » (Drive, Mega…).
+
+### Configurer les clés depuis l'admin
+
+Admin → **Paiement** : saisis la clé secrète SasPay, le secret du webhook, l'URL du site et (optionnel) la clé Resend. Les valeurs sont chiffrées (AES-256-GCM, clé dérivée de `JWT_SECRET`) dans la table `app_secrets` et priment sur les variables d'environnement. Elles ne sont jamais renvoyées en clair (seuls les 4 derniers caractères s'affichent). Attention : si tu changes `JWT_SECRET`, les clés enregistrées deviennent illisibles et il faut les ressaisir. L'URL du webhook à coller dans le dashboard SasPay est affichée dans cet onglet.

@@ -112,6 +112,7 @@ app.use('/api/auth/passkey', passkeysRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/projects', projectsRoutes);
 app.use('/api/future-projects', futureProjectsRoutes);
+app.use('/api/payment-settings', require('./routes/payment-settings'));
 app.use('/api/resources', resourcesRoutes);
 app.post('/api/saspay/webhook', saspayWebhook);
 app.use('/api/orders', (req, res, next) => (req.method === 'POST' ? orderLimiter(req, res, next) : next()));
@@ -166,6 +167,7 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) {
 }
 
 init()
+  .then(() => require('./utils/config').load())
   .then(() => {
     app.listen(PORT, () => console.log(`Portfolio en ligne sur le port ${PORT}`));
   })
