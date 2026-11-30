@@ -316,7 +316,3 @@ Limites de Vercel : une requête ne peut pas dépasser **4,5 Mo** → l'envoi de
 3. Colle l'URL dans la variable `DATABASE_URL` (Vercel → Settings → Environment Variables).
 
 ⚠️ N'utilise **pas** la « Direct connection » (`db.xxx.supabase.co:5432`) sur Vercel : elle est en IPv6 uniquement sur l'offre gratuite et la connexion échoue. Les tables se créent toutes seules au premier chargement (tu les verras dans Table Editor). Ne touche pas aux clés « anon » / « service_role » : ce site n'en a pas besoin pour la base.
-
-## Direction visuelle « Keynote × Swiss »
-
-Inspirée des kits *saas-motion-kit* et *claude-motion-design* : fond bleu nuit, un seul accent turquoise (corail réservé à un battement du halo de la photo), faisceau de lumière sur le héros, grille Swiss de 12 modules, grands chiffres de sections, grain/vignette, titres en Manrope + Instrument Serif italique, mono JetBrains. Polices hébergées dans `public/fonts` (licence OFL). Tout est centralisé en fin de `public/styles.css` (bloc « THÈME KEYNOTE × SWISS ») : change `--accent` pour une autre couleur. Respecte `prefers-reduced-motion`.

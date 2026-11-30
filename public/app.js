@@ -1499,30 +1499,6 @@ function renderAdminResources() {
   }));
 }
 
-
-/* ---------- Thème Keynote : halo de carte au pointeur + progression de lecture ---------- */
-(function keynoteFx() {
-  const bar = document.createElement('div');
-  bar.className = 'read-progress'; bar.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(bar);
-  let tick = false;
-  const upd = () => {
-    const max = document.documentElement.scrollHeight - innerHeight;
-    bar.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, scrollY / max) : 0).toFixed(4) + ')';
-    tick = false;
-  };
-  addEventListener('scroll', () => { if (!tick) { tick = true; requestAnimationFrame(upd); } }, { passive: true });
-  upd();
-  if (!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches)) return;
-  document.addEventListener('mousemove', (e) => {
-    const c = e.target.closest && e.target.closest('.service-card,.skill-card,.why-card,.price-card');
-    if (!c) return;
-    const r = c.getBoundingClientRect();
-    c.style.setProperty('--mx', (e.clientX - r.left) + 'px');
-    c.style.setProperty('--my', (e.clientY - r.top) + 'px');
-  }, { passive: true });
-})();
-
 async function init() {
   try {
     const [settingsData, projectsData, reviewsData, futureData, resourcesData] = await Promise.all([
