@@ -116,6 +116,11 @@ ALTER TABLE resources ADD COLUMN IF NOT EXISTS videos JSONB NOT NULL DEFAULT '[]
 -- Paiement en ligne (SasPay) : une ligne par tentative d'achat.
 -- Le "token" sert de clé d'accès à la page de commande (lien envoyé à l'acheteur).
 ALTER TABLE resources ADD COLUMN IF NOT EXISTS delivery_url TEXT;
+
+-- Mode de tarification : FIXED = prix fixe obligatoire ; FREE_WITH_TIP = gratuit avec pourboire
+-- optionnel ("M'offrir un café", montant libre dès 0). Les ressources existantes restent FIXED.
+ALTER TABLE resources ADD COLUMN IF NOT EXISTS pricing_type TEXT NOT NULL DEFAULT 'FIXED'
+  CHECK (pricing_type IN ('FIXED', 'FREE_WITH_TIP'));
 CREATE TABLE IF NOT EXISTS orders (
   id SERIAL PRIMARY KEY,
   token TEXT NOT NULL UNIQUE,

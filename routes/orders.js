@@ -10,12 +10,19 @@ const { MAX_SHORT, trimTo, isValidEmail } = require('../utils/validate');
 const router = express.Router();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Paiements SasPay : montant minimum d'un paiement (pourboire libre compris) et plafond de sécurité.
+// À ajuster selon les limites de ton compte SasPay.
+const MIN_PAID_AMOUNT = 100;
+const MAX_TIP_AMOUNT = 1000000;
+
 function siteUrl(req) {
   return (config.get('ORIGIN') || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
 }
 
 // Interroge SasPay pour une commande en attente et met la base à jour.
-async function reconcileOrder(order, baseUrl) {
+// awaitMail=true (webhook) : on attend l'envoi de l'e-mail avant de rendre la main — indispensable
+// en serverless (Vercel), où le calcul s'arrête dès que la réponse est partie.
+async function reconcileOrder(order, baseUrl, awaitMail = false) {
   if (order.status !== 'PENDING' || !order.session_id) return order;
   let st;
   try { st = await saspay.getSessionStatus(order.session_id); }
@@ -42,66 +49,106 @@ async function reconcileOrder(order, baseUrl) {
     return fresh.rows[0] || order;
   }
   const updated = r.rows[0];
-  if (next === 'PAID') notifyPaid(updated, baseUrl).catch((e) => console.error(e));
+  if (next === 'PAID') {
+    const sent = notifyPaid(updated, baseUrl).catch((e) => console.error(e));
+    if (awaitMail) await sent;
+  }
   return updated;
 }
 
+// E-mail de livraison (lien de téléchargement direct + page d'accès). Renvoie true si l'e-mail est parti.
+// Gratuit (montant 0) : le propriétaire n'est pas notifié — la commande reste visible dans l'admin.
 async function notifyPaid(order, baseUrl) {
-  const link = `${baseUrl}/?commande=${order.token}`;
-  await sendMail({
+  const access = `${baseUrl}/?commande=${order.token}`;
+  const download = `${baseUrl}/api/download/${order.token}`;
+  const thanks = order.amount > 0
+    ? `Merci pour ton paiement de <strong>${esc(order.amount)} ${esc(order.currency)}</strong> pour <strong>${esc(order.resource_title)}</strong> !`
+    : `Merci d'avoir téléchargé <strong>${esc(order.resource_title)}</strong> !`;
+  const sent = await sendMail({
     to: order.buyer_email,
     subject: `Ton accès : ${order.resource_title}`,
-    html: `<p>Bonjour ${esc(order.buyer_name)},</p><p>Merci pour ton achat de <strong>${esc(order.resource_title)}</strong> !</p>
-      <p>Retrouve tes vidéos et tes fichiers à tout moment ici :<br><a href="${esc(link)}">${esc(link)}</a></p><p>Garde cet email précieusement.</p>`
+    html: `<p>Bonjour${order.buyer_name ? ' ' + esc(order.buyer_name) : ''},</p><p>${thanks}</p>
+      <p><a href="${esc(download)}" style="display:inline-block;background:#FF4D1F;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700">Télécharger</a></p>
+      <p>Tu peux aussi retrouver tous tes fichiers à tout moment ici :<br><a href="${esc(access)}">${esc(access)}</a></p><p>Garde cet email précieusement : ces liens sont personnels.</p>`
   });
-  const s = await pool.query("SELECT data FROM settings LIMIT 1").catch(() => ({ rows: [] }));
-  const owner = (s.rows[0] && s.rows[0].data && s.rows[0].data.email) || process.env.CONTACT_TO_EMAIL;
-  await sendMail({
-    to: owner,
-    subject: `Nouvelle vente : ${order.resource_title}`,
-    html: `<p><strong>${esc(order.buyer_name)}</strong> (${esc(order.buyer_email)}) vient d'acheter <strong>${esc(order.resource_title)}</strong> — ${esc(order.amount)} ${esc(order.currency)}.</p>`
-  });
+  if (order.amount > 0) {
+    const s = await pool.query("SELECT data FROM settings LIMIT 1").catch(() => ({ rows: [] }));
+    const owner = (s.rows[0] && s.rows[0].data && s.rows[0].data.email) || process.env.CONTACT_TO_EMAIL;
+    await sendMail({
+      to: owner,
+      subject: `Nouvelle vente : ${order.resource_title}`,
+      html: `<p><strong>${esc(order.buyer_name || order.buyer_email)}</strong> (${esc(order.buyer_email)}) vient de payer <strong>${esc(order.resource_title)}</strong> — ${esc(order.amount)} ${esc(order.currency)}.</p>`
+    });
+  }
+  return sent;
 }
 
-// Réconcilie toutes les commandes récentes en attente (appelé par le webhook).
+// Réconcilie toutes les commandes récentes en attente (filet de sécurité du webhook).
 async function reconcilePending(baseUrl) {
   const pending = await pool.query(
     "SELECT * FROM orders WHERE status='PENDING' AND session_id IS NOT NULL AND created_at > now() - interval '3 days' ORDER BY created_at DESC LIMIT 50"
   );
-  for (const o of pending.rows) await reconcileOrder(o, baseUrl);
+  for (const o of pending.rows) await reconcileOrder(o, baseUrl, true);
 }
 
+// Deux modes (resources.pricing_type) :
+//  - FIXED         : prix fixe lu en base, paiement SasPay obligatoire.
+//  - FREE_WITH_TIP : le visiteur choisit son montant (0 = gratuit). 0 → commande PAID immédiate,
+//                    sans SasPay ; > 0 → commande PENDING + SasPay, débloquée par le webhook.
 router.post('/', async (req, res) => {
-  if (!saspay.isConfigured()) return res.status(503).json({ error: 'Le paiement en ligne n’est pas encore activé.' });
   const body = req.body || {};
-  const name = trimTo(body.name, MAX_SHORT);
+  const name = trimTo(body.name, MAX_SHORT); // optionnel : l'e-mail suffit
   const email = trimTo(body.email, MAX_SHORT);
   const phone = trimTo(body.phone, 30);
-  if (!name) return res.status(400).json({ error: 'Indique ton nom.' });
   if (!isValidEmail(email)) return res.status(400).json({ error: 'Adresse email invalide.' });
   if (phone && !/^\+?[0-9 ()-]{6,30}$/.test(phone)) return res.status(400).json({ error: 'Numéro de téléphone invalide.' });
   if (!/^\d+$/.test(String(body.resourceId))) return res.status(400).json({ error: 'Ressource invalide.' });
 
   try {
-    const r = await pool.query('SELECT id, title, price, currency, buy_url FROM resources WHERE id=$1', [body.resourceId]);
+    const r = await pool.query('SELECT id, title, price, currency, buy_url, pricing_type FROM resources WHERE id=$1', [body.resourceId]);
     const resource = r.rows[0];
-    // Le prix vient TOUJOURS de la base, jamais du navigateur.
-    if (!resource || !(resource.price > 0)) return res.status(404).json({ error: 'Cette ressource n’est pas à vendre.' });
+    if (!resource) return res.status(404).json({ error: 'Cette ressource n’est pas à vendre.' });
     if (resource.buy_url) return res.status(400).json({ error: 'Cette ressource utilise un lien de paiement externe.' });
+
+    // Le montant est TOUJOURS décidé côté serveur : prix en base (FIXED) ou pourboire borné (FREE_WITH_TIP).
+    let amount;
+    if (resource.pricing_type === 'FREE_WITH_TIP') {
+      const raw = body.amount;
+      amount = (raw === undefined || raw === null || raw === '') ? 0 : Number(raw);
+      if (!Number.isInteger(amount) || amount < 0 || amount > MAX_TIP_AMOUNT) return res.status(400).json({ error: 'Montant invalide.' });
+      if (amount > 0 && amount < MIN_PAID_AMOUNT) return res.status(400).json({ error: `Le montant minimum est de ${MIN_PAID_AMOUNT} ${resource.currency} (ou 0 pour un téléchargement gratuit).` });
+    } else {
+      if (!(resource.price > 0)) return res.status(404).json({ error: 'Cette ressource n’est pas à vendre.' });
+      amount = resource.price;
+    }
 
     const token = crypto.randomBytes(24).toString('hex');
     const base = siteUrl(req);
+
+    // --- Gratuit (0) : commande PAID immédiate, aucun passage par SasPay ---
+    if (amount === 0) {
+      const free = await pool.query(
+        `INSERT INTO orders (token, resource_id, resource_title, amount, currency, buyer_name, buyer_email, buyer_phone, status, paid_at)
+         VALUES ($1,$2,$3,0,$4,$5,$6,$7,'PAID',now()) RETURNING *`,
+        [token, resource.id, resource.title, resource.currency, name, email, phone || null]
+      );
+      const emailSent = await notifyPaid(free.rows[0], base).catch((e) => { console.error(e); return false; });
+      return res.status(201).json({ token, status: 'PAID', free: true, downloadUrl: `/api/download/${token}`, emailSent: !!emailSent });
+    }
+
+    // --- Payant (prix fixe ou pourboire > 0) : commande PENDING + session SasPay ---
+    if (!saspay.isConfigured()) return res.status(503).json({ error: 'Le paiement en ligne n’est pas encore activé.' });
     const ins = await pool.query(
       `INSERT INTO orders (token, resource_id, resource_title, amount, currency, buyer_name, buyer_email, buyer_phone)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-      [token, resource.id, resource.title, resource.price, resource.currency, name, email, phone || null]
+      [token, resource.id, resource.title, amount, resource.currency, name, email, phone || null]
     );
     let session;
     try {
       session = await saspay.createCheckoutSession({
-        amount: resource.price, currency: resource.currency,
-        description: resource.title.slice(0, 200),
-        customerEmail: email, customerName: name, customerPhone: phone,
+        amount, currency: resource.currency,
+        description: (resource.pricing_type === 'FREE_WITH_TIP' ? 'Pourboire — ' + resource.title : resource.title).slice(0, 200),
+        customerEmail: email, customerName: name || email.split('@')[0], customerPhone: phone,
         returnUrl: `${base}/?commande=${token}`,
         metadata: { order_id: String(ins.rows[0].id), resource_id: String(resource.id) }
       });
@@ -178,16 +225,55 @@ router.get('/', requireAuth, async (req, res) => {
   }
 });
 
+// Cherche, sans présumer du format exact du payload, les références de commande
+// (metadata.order_id que nous envoyons à la création, ou identifiant de session SasPay).
+function extractRefs(payload) {
+  const orderIds = new Set(), sessionIds = new Set();
+  const walk = (o, depth) => {
+    if (!o || typeof o !== 'object' || depth > 4) return;
+    for (const [k, v] of Object.entries(o)) {
+      if (v && typeof v === 'object') {
+        if ((k === 'session' || k === 'checkout_session') && typeof v.id === 'string') sessionIds.add(v.id.slice(0, 200));
+        walk(v, depth + 1);
+      } else if (typeof v === 'string' || typeof v === 'number') {
+        const s = String(v);
+        if (k === 'order_id' && /^\d{1,9}$/.test(s)) orderIds.add(Number(s));
+        if ((k === 'session_id' || k === 'checkout_session_id') && s) sessionIds.add(s.slice(0, 200));
+      }
+    }
+  };
+  walk(payload, 0);
+  return { orderIds: [...orderIds], sessionIds: [...sessionIds] };
+}
+
 // Webhook SasPay : signé en HMAC-SHA256, corps brut requis (voir server.js).
+// - Signature invalide → 403 (rien n'est traité).
+// - Signature valide → on revérifie le statut auprès de SasPay (le payload n'est jamais cru sur parole),
+//   on passe la commande PENDING → PAID (une seule fois, même si le webhook est rejoué), on envoie
+//   le PDF par e-mail, puis on répond { received: true } en 200.
 async function webhookHandler(req, res) {
   const ok = saspay.verifyWebhook(req.rawBody, req.get('X-Webhook-Signature'), req.get('X-Webhook-Timestamp'), config.get('SASPAY_WEBHOOK_SECRET'));
   if (!ok) return res.status(403).json({ error: 'Signature invalide.' });
   const event = req.body && req.body.event;
-  res.json({ ok: true }); // répondre vite (timeout SasPay : 15 s)
-  if (typeof event === 'string' && event.startsWith('transaction.')) {
-    // On ne se fie pas au contenu du webhook : on revérifie auprès de SasPay.
-    reconcilePending(siteUrl(req)).catch((e) => console.error('Webhook :', e));
+  try {
+    if (typeof event === 'string' && event.startsWith('transaction.')) {
+      const base = siteUrl(req);
+      const { orderIds, sessionIds } = extractRefs(req.body);
+      let targeted = [];
+      if (orderIds.length || sessionIds.length) {
+        const q = await pool.query(
+          "SELECT * FROM orders WHERE status='PENDING' AND session_id IS NOT NULL AND (id = ANY($1::int[]) OR session_id = ANY($2::text[]))",
+          [orderIds, sessionIds]);
+        targeted = q.rows;
+      }
+      if (targeted.length) for (const o of targeted) await reconcileOrder(o, base, true);
+      else await reconcilePending(base); // payload sans référence exploitable : on rattrape tout ce qui est en attente
+    }
+  } catch (e) {
+    // Journalisé mais sans effet sur la réponse : le prochain webhook (ou la page de retour) rattrapera la commande.
+    console.error('Webhook :', e);
   }
+  res.status(200).json({ received: true });
 }
 
 module.exports = { router, webhookHandler };

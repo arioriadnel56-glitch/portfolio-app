@@ -708,7 +708,7 @@ main>section>.wrap,footer>.wrap{position:relative;z-index:2;}
 .ov-hello{margin-bottom:22px;}
 .ov-hello h3{margin:0;font-size:clamp(1.5rem,3vw,2.1rem);font-weight:900;letter-spacing:-.03em;}
 .ov-hello p{margin:4px 0 0;color:#8C8B86;}
-.ov-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+.ov-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:20px;}
 .ov-card{text-align:left;background:#141413;border:1px solid #232321;border-radius:20px;padding:22px;color:#fff;display:flex;flex-direction:column;gap:6px;transition:transform .25s,border-color .25s,background-color .25s;}
 .ov-card:hover{transform:translateY(-4px);border-color:var(--accent);background:#181816;}
 .ov-num{font-size:2.5rem;font-weight:900;letter-spacing:-.04em;line-height:1;}
@@ -839,3 +839,18 @@ button.lesson:hover{background:var(--accent-soft);}
 .order-badge.paid{color:#4FD98A;border-color:rgba(79,217,138,.4);background:rgba(79,217,138,.1);}
 .order-badge.failed{color:#F08A99;border-color:rgba(240,138,153,.4);}
 a.lesson{display:flex;align-items:center;gap:12px;width:100%;text-decoration:none;color:inherit;}
+
+/* ---------- Gratuit + pourboire (« Pay what you want ») ---------- */
+.admin-field select{width:100%;padding:11px 13px;border:1px solid #2A2A27;border-radius:12px;font-family:'Archivo',sans-serif;font-size:.92rem;background:#0C0C0B;color:#fff;}
+.admin-field select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px rgba(255,77,31,.16);}
+.admin-field input:disabled{opacity:.5;cursor:not-allowed;}
+.tip-lead{margin:-6px 0 14px;color:var(--muted);font-size:.9rem;}
+.tip-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;}
+.tip-btn{padding:13px 10px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-family:'Archivo',sans-serif;font-weight:700;font-size:.9rem;cursor:pointer;transition:border-color .2s,background-color .2s,box-shadow .2s;}
+.tip-btn:hover:not(:disabled){border-color:var(--accent);}
+.tip-btn.active{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 3px var(--accent-soft);}
+.tip-btn:disabled{opacity:.45;cursor:not-allowed;}
+.tip-done{text-align:center;display:flex;flex-direction:column;gap:12px;}
+.tip-done .res-checkout-title{margin:0;font-size:1.2rem;}
+.tip-done .tip-lead{margin:0;}
+@media (max-width:420px){.tip-grid{grid-template-columns:1fr;}}

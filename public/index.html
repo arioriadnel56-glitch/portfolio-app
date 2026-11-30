@@ -469,6 +469,13 @@
           <div id="res-videos-list" class="lesson-edit-list"></div>
           <button type="button" class="exit-admin" id="res-add-video">+ Ajouter une vidéo</button>
         </div>
+        <div class="admin-field">
+          <label for="res-pricing">Mode de tarification</label>
+          <select id="res-pricing">
+            <option value="FIXED">Prix fixe (paiement obligatoire)</option>
+            <option value="FREE_WITH_TIP">Gratuit avec option « M'offrir un café » (pay what you want)</option>
+          </select>
+        </div>
         <div class="admin-row">
           <div class="admin-field"><label for="res-price">Prix (vide = présentation seule, 0 = gratuit)</label><input id="res-price" type="number" min="0" step="1" inputmode="numeric" placeholder="ex: 5000"></div>
           <div class="admin-field"><label for="res-currency">Devise</label><input id="res-currency" value="FCFA" maxlength="12"></div>

@@ -1021,7 +1021,10 @@ function openResource(id) {
   const tags = (r.tags || '').split(',').map(t => t.trim()).filter(Boolean);
   let cta = '';
   if (r.payable) {
-    cta += `<button type="button" class="btn btn-accent" id="res-buy-now">Acheter — ${escapeHtml(price)}</button>`;
+    // Gratuit + pourboire : le bouton ouvre la carte « Pay what you want » avant le téléchargement.
+    cta += r.pricingType === 'FREE_WITH_TIP'
+      ? `<button type="button" class="btn btn-accent" id="res-buy-now">Télécharger le guide</button>`
+      : `<button type="button" class="btn btn-accent" id="res-buy-now">Acheter — ${escapeHtml(price)}</button>`;
     cta += `<a class="btn btn-ghost" href="${escapeHtml(shopWhatsappLink(r))}" target="_blank" rel="noopener">Poser une question</a>`;
   } else if (r.buyUrl) {
     cta += `<a class="btn btn-accent" href="${escapeHtml(r.buyUrl)}" target="_blank" rel="noopener noreferrer">${r.price === 0 ? 'Télécharger gratuitement' : (price ? 'Acheter — ' + escapeHtml(price) : 'Voir')}</a>`;
@@ -1076,7 +1079,7 @@ function openResource(id) {
     if (window.innerWidth <= 820) main.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }));
   const buyNow = document.getElementById('res-buy-now');
-  if (buyNow) buyNow.addEventListener('click', () => showCheckoutForm(r, box));
+  if (buyNow) buyNow.addEventListener('click', () => (r.pricingType === 'FREE_WITH_TIP' ? showTipForm(r, box) : showCheckoutForm(r, box)));
   resModalLastFocus = document.activeElement;
   const modal = document.getElementById('res-modal');
   modal.dataset.order = '';
@@ -1100,36 +1103,109 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.
 /* ==========================================================================
    Paiement SasPay : formulaire, retour de paiement, accès à l'achat
    ========================================================================== */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const TIP_MIN = 100; // doit rester identique à MIN_PAID_AMOUNT dans routes/orders.js
+
+// Mode FIXED : e-mail + « Acheter maintenant — [Prix] ». Le prix n'est jamais envoyé : le serveur le lit en base.
 function showCheckoutForm(r, box) {
   const cta = box.querySelector('.res-cta');
+  const label = `Acheter maintenant — ${formatPrice(r)}`;
   cta.innerHTML = `
     <form class="res-checkout" id="res-checkout" novalidate>
       <p class="res-checkout-title">Paiement sécurisé — ${escapeHtml(formatPrice(r))}</p>
-      <div class="field"><label for="co-name">Nom complet</label><input id="co-name" autocomplete="name" maxlength="200" required></div>
       <div class="field"><label for="co-email">Email (tu y recevras ton accès)</label><input id="co-email" type="email" autocomplete="email" maxlength="200" required></div>
-      <div class="field"><label for="co-phone">Téléphone Mobile Money (optionnel)</label><input id="co-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+229…" maxlength="30"></div>
       <p class="form-error hidden" id="co-error"></p>
-      <button class="btn btn-accent" type="submit" id="co-submit" style="width:100%;">Payer maintenant</button>
-      <p class="form-note">Tu seras redirigé vers la page de paiement SasPay (Mobile Money, carte…).</p>
+      <button class="btn btn-accent" type="submit" id="co-submit" style="width:100%;">${escapeHtml(label)}</button>
+      <p class="form-note">Tu seras redirigé vers la page de paiement SasPay (Mobile Money, carte…). Le fichier t’est envoyé dès que le paiement est confirmé.</p>
     </form>`;
-  document.getElementById('co-name').focus();
+  document.getElementById('co-email').focus();
   document.getElementById('res-checkout').addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = document.getElementById('co-error');
     const btn = document.getElementById('co-submit');
     err.classList.add('hidden');
+    const email = document.getElementById('co-email').value.trim();
+    if (!EMAIL_RE.test(email)) { err.textContent = 'Entre une adresse e-mail valide.'; err.classList.remove('hidden'); return; }
     btn.disabled = true; btn.textContent = 'Redirection…';
     try {
-      const out = await api('/orders', { method: 'POST', body: JSON.stringify({
-        resourceId: r.id,
-        name: document.getElementById('co-name').value,
-        email: document.getElementById('co-email').value,
-        phone: document.getElementById('co-phone').value
-      }) });
+      const out = await api('/orders', { method: 'POST', body: JSON.stringify({ resourceId: r.id, email }) });
       window.location.href = out.checkoutUrl;
     } catch (ex) {
       err.textContent = ex.message; err.classList.remove('hidden');
-      btn.disabled = false; btn.textContent = 'Payer maintenant';
+      btn.disabled = false; btn.textContent = label;
+    }
+  });
+}
+
+// Mode FREE_WITH_TIP : carte « Pay what you want » (0 = gratuit, sinon pourboire via SasPay).
+function showTipForm(r, box) {
+  const cta = box.querySelector('.res-cta');
+  const cur = r.currency || 'FCFA';
+  const nf = (n) => new Intl.NumberFormat('fr-FR').format(n);
+  const tipsOn = !!r.tipsEnabled; // pas de SasPay configuré : seul le téléchargement gratuit est possible
+  const presets = [[0, `0 ${cur} (Gratuit)`], [500, `500 ${cur} ☕`], [1000, `1 000 ${cur} ☕☕`], [2000, `2 000 ${cur} 🔥`]];
+  let preset = tipsOn ? 500 : 0;
+
+  cta.innerHTML = `
+    <form class="res-checkout tip-card" id="res-checkout" novalidate>
+      <p class="res-checkout-title">Ce guide est gratuit ☕</p>
+      <p class="tip-lead">S’il t’aide, tu peux m’offrir un café pour soutenir mon travail. C’est entièrement optionnel.</p>
+      <div class="tip-grid" role="group" aria-label="Montant du pourboire">
+        ${presets.map(([v, l]) => `<button type="button" class="tip-btn" data-tip="${v}" aria-pressed="false"${!tipsOn && v > 0 ? ' disabled' : ''}>${escapeHtml(l)}</button>`).join('')}
+      </div>
+      <div class="field"><label for="co-amount">Montant libre (${escapeHtml(cur)})</label><input id="co-amount" type="number" min="0" step="1" inputmode="numeric" placeholder="ex : 1500"${tipsOn ? '' : ' disabled'}></div>
+      <div class="field"><label for="co-email">Email (tu y recevras le PDF)</label><input id="co-email" type="email" autocomplete="email" maxlength="200" required></div>
+      <p class="form-error hidden" id="co-error"></p>
+      <button class="btn btn-accent" type="submit" id="co-submit" style="width:100%;"></button>
+      <p class="form-note" id="co-note"></p>
+    </form>`;
+
+  const form = document.getElementById('res-checkout');
+  const custom = document.getElementById('co-amount');
+  const err = document.getElementById('co-error');
+  const btn = document.getElementById('co-submit');
+  const currentAmount = () => (custom.value.trim() !== '' ? Number(custom.value) : preset);
+  const btnLabel = () => {
+    const a = currentAmount();
+    return a === 0 ? 'Télécharger gratuitement' : (Number.isFinite(a) ? `Offrir ${nf(a)} ${cur} et télécharger` : 'Télécharger');
+  };
+  function refresh() {
+    form.querySelectorAll('.tip-btn').forEach(b => {
+      const on = custom.value.trim() === '' && Number(b.dataset.tip) === preset;
+      b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    btn.textContent = btnLabel();
+    document.getElementById('co-note').textContent = !tipsOn
+      ? 'Les pourboires seront bientôt disponibles. Le téléchargement reste gratuit.'
+      : currentAmount() > 0 ? 'Paiement sécurisé SasPay (Mobile Money, carte…). Le PDF t’est envoyé dès la confirmation.' : 'Aucun paiement requis : le PDF t’est envoyé par e-mail et téléchargeable tout de suite.';
+  }
+  form.querySelectorAll('.tip-btn').forEach(b => b.addEventListener('click', () => { preset = Number(b.dataset.tip); custom.value = ''; err.classList.add('hidden'); refresh(); }));
+  custom.addEventListener('input', () => { err.classList.add('hidden'); refresh(); });
+  refresh();
+  document.getElementById('co-email').focus();
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    err.classList.add('hidden');
+    const email = document.getElementById('co-email').value.trim();
+    const amount = currentAmount();
+    const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); };
+    if (!EMAIL_RE.test(email)) return fail('Entre une adresse e-mail valide.');
+    if (!Number.isInteger(amount) || amount < 0) return fail('Montant invalide.');
+    if (amount > 0 && amount < TIP_MIN) return fail(`Montant minimum : ${TIP_MIN} ${cur} (ou 0 pour gratuit).`);
+    btn.disabled = true; btn.textContent = amount > 0 ? 'Redirection…' : 'Préparation…';
+    try {
+      const out = await api('/orders', { method: 'POST', body: JSON.stringify({ resourceId: r.id, email, amount }) });
+      if (out.checkoutUrl) { window.location.href = out.checkoutUrl; return; }
+      // Gratuit : commande déjà PAID → bouton de téléchargement sécurisé tout de suite.
+      cta.innerHTML = `
+        <div class="res-checkout tip-done">
+          <p class="res-checkout-title">🎉 Merci !</p>
+          <p class="tip-lead">${out.emailSent ? `Le PDF a aussi été envoyé à ${escapeHtml(email)}.` : 'Utilise le bouton ci-dessous pour récupérer ton PDF.'}</p>
+          <a class="btn btn-accent" href="${API}/download/${encodeURIComponent(out.token)}" style="width:100%;">⬇ Télécharger le PDF</a>
+        </div>`;
+    } catch (ex) {
+      fail(ex.message); btn.disabled = false; refresh();
     }
   });
 }
@@ -1281,10 +1357,13 @@ async function loadOrders() {
   const list = document.getElementById('admin-orders-list');
   try {
     const rows = await api('/orders');
-    const paid = rows.filter(o => o.status === 'PAID');
+    // Ventes = commandes payées > 0 ; les téléchargements gratuits (montant 0) sont comptés à part.
+    const paid = rows.filter(o => o.status === 'PAID' && o.amount > 0);
+    const freeDl = rows.filter(o => o.status === 'PAID' && o.amount === 0).length;
     const total = paid.reduce((t, o) => t + o.amount, 0);
     document.getElementById('orders-summary').innerHTML = `
-      <div class="ov-card"><span class="ov-num">${paid.length}</span><span class="ov-label">Ventes</span></div>
+      <div class="ov-card"><span class="ov-num">${paid.length}</span><span class="ov-label">Ventes &amp; pourboires</span></div>
+      <div class="ov-card"><span class="ov-num">${freeDl}</span><span class="ov-label">Téléchargements gratuits</span></div>
       <div class="ov-card"><span class="ov-num">${new Intl.NumberFormat('fr-FR').format(total)}</span><span class="ov-label">Total encaissé (${escapeHtml(paid[0] ? paid[0].currency : 'FCFA')})</span></div>
       <div class="ov-card"><span class="ov-num">${rows.filter(o => o.status === 'PENDING').length}</span><span class="ov-label">En attente</span></div>
       <div class="ov-card"><span class="ov-num">${rows.filter(o => o.status === 'FAILED').length}</span><span class="ov-label">Échouées</span></div>`;
@@ -1292,8 +1371,8 @@ async function loadOrders() {
     list.innerHTML = rows.length ? rows.map(o => `
       <div class="admin-list-item">
         <div class="admin-avatar">${escapeHtml((o.buyer_name || '?').charAt(0))}</div>
-        <div class="info"><strong>${escapeHtml(o.resource_title)} — ${escapeHtml(new Intl.NumberFormat('fr-FR').format(o.amount))} ${escapeHtml(o.currency)}</strong>
-          <span>${escapeHtml(o.buyer_name)} · ${escapeHtml(o.buyer_email)}${o.buyer_phone ? ' · ' + escapeHtml(o.buyer_phone) : ''} · ${new Date(o.created_at).toLocaleString('fr-FR')}</span></div>
+        <div class="info"><strong>${escapeHtml(o.resource_title)} — ${o.amount === 0 ? 'Gratuit' : escapeHtml(new Intl.NumberFormat('fr-FR').format(o.amount)) + ' ' + escapeHtml(o.currency)}</strong>
+          <span>${[o.buyer_name, o.buyer_email, o.buyer_phone].filter(Boolean).map(escapeHtml).join(' · ')} · ${new Date(o.created_at).toLocaleString('fr-FR')}</span></div>
         <span class="order-badge ${escapeHtml(o.status.toLowerCase())}">${escapeHtml(label[o.status] || o.status)}</span>
       </div>`).join('') : '<p class="empty-state">Aucune commande pour l’instant.</p>';
   } catch (e) { list.innerHTML = `<p class="empty-state">${escapeHtml(e.message)}</p>`; }
@@ -1409,6 +1488,8 @@ function resetResourceForm() {
   renderResVideos();
   ['res-title', 'res-category', 'res-desc', 'res-details', 'res-price', 'res-buy', 'res-tags', 'res-delivery'].forEach(id => { resEl(id).value = ''; });
   resEl('res-currency').value = 'FCFA';
+  resEl('res-pricing').value = 'FIXED';
+  syncPricingUi();
   resEl('res-featured').checked = false;
   resEl('res-form-heading').textContent = 'Ajouter une ressource';
   resEl('res-save').textContent = 'Ajouter la ressource';
@@ -1418,6 +1499,15 @@ function resetResourceForm() {
 }
 resEl('res-cancel').addEventListener('click', resetResourceForm);
 
+// Mode « gratuit + pourboire » : le prix de base est forcé à 0 (le visiteur choisit son montant).
+function syncPricingUi() {
+  const tip = resEl('res-pricing').value === 'FREE_WITH_TIP';
+  const price = resEl('res-price');
+  if (tip) price.value = '0';
+  price.disabled = tip;
+}
+resEl('res-pricing').addEventListener('change', syncPricingUi);
+
 resEl('res-save').addEventListener('click', async () => {
   const payload = {
     title: resEl('res-title').value.trim(),
@@ -1425,6 +1515,7 @@ resEl('res-save').addEventListener('click', async () => {
     description: resEl('res-desc').value.trim(),
     details: resEl('res-details').value.trim(),
     price: resEl('res-price').value.trim() === '' ? null : Number(resEl('res-price').value),
+    pricingType: resEl('res-pricing').value,
     currency: resEl('res-currency').value.trim() || 'FCFA',
     buyUrl: resEl('res-buy').value.trim(),
     deliveryUrl: resEl('res-delivery').value.trim(),
@@ -1481,6 +1572,7 @@ function renderAdminResources() {
     resEl('res-title').value = r.title; resEl('res-category').value = r.category;
     resEl('res-desc').value = r.description; resEl('res-details').value = r.details;
     resEl('res-price').value = r.price === null ? '' : r.price; resEl('res-currency').value = r.currency;
+    resEl('res-pricing').value = r.pricingType || 'FIXED'; syncPricingUi();
     resEl('res-buy').value = r.buyUrl; resEl('res-delivery').value = r.deliveryUrl || ''; resEl('res-tags').value = r.tags; resEl('res-featured').checked = !!r.featured;
     resEl('res-form-heading').textContent = 'Modifier la ressource';
     resEl('res-save').textContent = 'Enregistrer les modifications';

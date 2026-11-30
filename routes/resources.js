@@ -50,12 +50,17 @@ function validateResourcePayload(body) {
   if (!isSafeUrl(deliveryUrl)) return { error: 'Le lien de livraison doit commencer par http:// ou https://.' };
   if (!isSafeUrl(buyUrl)) return { error: 'Le lien d’achat doit commencer par http:// ou https://.' };
 
+  // Mode de tarification : FIXED (défaut) ou FREE_WITH_TIP (gratuit + pourboire libre).
+  const pricingType = body.pricingType === 'FREE_WITH_TIP' ? 'FREE_WITH_TIP' : 'FIXED';
+
   // Prix : vide = présentation seule, 0 = gratuit, sinon entier positif.
   let price = null;
   if (body.price !== null && body.price !== undefined && String(body.price).trim() !== '') {
     price = Number(body.price);
     if (!Number.isInteger(price) || price < 0 || price > 100000000) return { error: 'Prix invalide (nombre entier positif).' };
   }
+  // En mode "gratuit + pourboire", le prix de base est toujours 0 (le montant est choisi par le visiteur).
+  if (pricingType === 'FREE_WITH_TIP') price = 0;
 
   const imagesResult = validateImagesArray(body.images);
   if (imagesResult.error) return { error: imagesResult.error };
@@ -67,20 +72,26 @@ function validateResourcePayload(body) {
   return {
     value: {
       videos: videosResult.value,
-      title, description, details, category, tags, price, currency, buyUrl, deliveryUrl,
+      title, description, details, category, tags, price, pricingType, currency, buyUrl, deliveryUrl,
       images: imagesResult.value, featured: body.featured === true
     }
   };
 }
 
 function format(r, admin) {
+  const tipMode = r.pricing_type === 'FREE_WITH_TIP';
   return {
     id: r.id, title: r.title, description: r.description, details: r.details || '',
     category: r.category || '', tags: r.tags || '', price: r.price, currency: r.currency,
+    pricingType: tipMode ? 'FREE_WITH_TIP' : 'FIXED',
     buyUrl: r.buy_url || '', deliveryUrl: admin ? (r.delivery_url || '') : undefined,
-    payable: saspay.isConfigured() && r.price > 0 && !r.buy_url,
+    // FIXED : paiement SasPay obligatoire. FREE_WITH_TIP : le téléchargement gratuit marche
+    // même sans SasPay ; seuls les pourboires > 0 en ont besoin (tipsEnabled).
+    payable: tipMode ? !r.buy_url : (saspay.isConfigured() && r.price > 0 && !r.buy_url),
+    tipsEnabled: saspay.isConfigured(),
     images: r.images || [],
-    videos: (r.videos || []).map(v => (admin || v.preview || r.price === 0) ? v : { title: v.title, duration: v.duration, preview: false, locked: true }), featured: r.featured, createdAt: r.created_at
+    // Gratuit + pourboire : les vidéos non "aperçu" restent verrouillées jusqu'à la commande (e-mail).
+    videos: (r.videos || []).map(v => (admin || v.preview || (r.price === 0 && !tipMode)) ? v : { title: v.title, duration: v.duration, preview: false, locked: true }), featured: r.featured, createdAt: r.created_at
   };
 }
 
@@ -101,10 +112,10 @@ router.post('/', requireAuth, async (req, res) => {
   if (error) return res.status(400).json({ error });
   try {
     const r = await pool.query(
-      `INSERT INTO resources (title, description, details, category, tags, price, currency, buy_url, images, featured, videos, delivery_url)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      `INSERT INTO resources (title, description, details, category, tags, price, currency, buy_url, images, featured, videos, delivery_url, pricing_type)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
       [value.title, value.description, value.details || null, value.category || null, value.tags || null,
-        value.price, value.currency, value.buyUrl || null, JSON.stringify(value.images), value.featured, JSON.stringify(value.videos), value.deliveryUrl || null]
+        value.price, value.currency, value.buyUrl || null, JSON.stringify(value.images), value.featured, JSON.stringify(value.videos), value.deliveryUrl || null, value.pricingType]
     );
     res.status(201).json(format(r.rows[0], true));
   } catch (e) {
@@ -120,9 +131,9 @@ router.put('/:id', requireAuth, async (req, res) => {
   try {
     const r = await pool.query(
       `UPDATE resources SET title=$1, description=$2, details=$3, category=$4, tags=$5, price=$6,
-       currency=$7, buy_url=$8, images=$9, featured=$10, videos=$11, delivery_url=$12, updated_at=now() WHERE id=$13 RETURNING *`,
+       currency=$7, buy_url=$8, images=$9, featured=$10, videos=$11, delivery_url=$12, pricing_type=$13, updated_at=now() WHERE id=$14 RETURNING *`,
       [value.title, value.description, value.details || null, value.category || null, value.tags || null,
-        value.price, value.currency, value.buyUrl || null, JSON.stringify(value.images), value.featured, JSON.stringify(value.videos), value.deliveryUrl || null, req.params.id]
+        value.price, value.currency, value.buyUrl || null, JSON.stringify(value.images), value.featured, JSON.stringify(value.videos), value.deliveryUrl || null, value.pricingType, req.params.id]
     );
     if (r.rowCount === 0) return res.status(404).json({ error: 'Ressource introuvable.' });
     res.json(format(r.rows[0], true));

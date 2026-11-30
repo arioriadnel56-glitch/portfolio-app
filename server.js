@@ -117,6 +117,7 @@ app.use('/api/resources', resourcesRoutes);
 app.post('/api/saspay/webhook', saspayWebhook);
 app.use('/api/orders', (req, res, next) => (req.method === 'POST' ? orderLimiter(req, res, next) : next()));
 app.use('/api/orders', ordersRoutes);
+app.use('/api/download', require('./routes/download'));
 app.use('/api/reviews', reviewsRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/track', trackRoutes);
