@@ -1466,14 +1466,68 @@ async function renderResFiles() {
   } catch (e) { box.innerHTML = `<p class="admin-hint">${escapeHtml(e.message)}</p>`; }
 }
 document.getElementById('res-add-file').addEventListener('click', () => document.getElementById('res-file-input').click());
+// Un envoi (une requête ou un morceau) vers Cloudinary, avec progression. Renvoie le JSON de la réponse.
+function cloudinaryRequest(url, form, headers, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    for (const [k, v] of Object.entries(headers || {})) xhr.setRequestHeader(k, v);
+    xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) onProgress(ev.loaded); };
+    xhr.onload = () => {
+      let data = null; try { data = JSON.parse(xhr.responseText); } catch (e) { /* pas du JSON */ }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
+      const err = new Error((data && data.error && data.error.message) || `Cloudinary a répondu ${xhr.status}.`);
+      err.status = xhr.status; reject(err); // 4xx = refus définitif (taille, signature…) : pas de nouvel essai
+    };
+    const netFail = (msg) => () => { const err = new Error(msg); err.network = true; reject(err); }; // réessayable
+    xhr.onerror = netFail('Connexion interrompue pendant l’envoi.');
+    xhr.timeout = 10 * 60 * 1000; // un morceau bloqué plus de 10 min est abandonné puis réessayé
+    xhr.ontimeout = netFail('L’envoi est trop lent ou bloqué.');
+    xhr.send(form);
+  });
+}
+
+// Envoi DIRECT navigateur → Cloudinary, sans limite de taille côté site. Au-delà de 20 Mo, le fichier est
+// découpé en morceaux (chacun réessayé jusqu'à 3 fois). Lève une erreur avec status 501 si Cloudinary
+// n'est pas configuré côté serveur : l'appelant bascule alors sur l'ancien envoi (40 Mo max).
+const UPLOAD_CHUNK = 20 * 1024 * 1024;
+async function uploadResourceFileDirect(f, resourceId, onPercent) {
+  const s = await api('/resources/' + resourceId + '/files/sign', { method: 'POST', body: JSON.stringify({ name: f.name, size: f.size }) });
+  const uploadId = Date.now().toString(36) + Math.random().toString(36).slice(2);
+  for (let start = 0; start < f.size || start === 0; start += UPLOAD_CHUNK) {
+    const end = Math.min(start + UPLOAD_CHUNK, f.size);
+    const chunked = f.size > UPLOAD_CHUNK;
+    for (let attempt = 1; ; attempt++) {
+      const form = new FormData();
+      form.append('api_key', s.apiKey); form.append('timestamp', s.timestamp); form.append('signature', s.signature);
+      form.append('type', s.type); form.append('public_id', s.publicId);
+      form.append('file', f.slice(start, end), f.name);
+      const headers = chunked ? { 'X-Unique-Upload-Id': uploadId, 'Content-Range': `bytes ${start}-${end - 1}/${f.size}` } : {};
+      try {
+        await cloudinaryRequest(s.uploadUrl, form, headers, (loaded) => onPercent(Math.min(99, Math.floor(((start + loaded) / f.size) * 100))));
+        break;
+      } catch (err) { if (!err.network || attempt >= 3) throw err; }
+    }
+    if (f.size === 0) break;
+  }
+  onPercent(100);
+  return api('/resources/' + resourceId + '/files/register', { method: 'POST', body: JSON.stringify({ publicId: s.publicId, name: f.name }) });
+}
+
 document.getElementById('res-file-input').addEventListener('change', async (e) => {
   const btn = document.getElementById('res-add-file');
   const id = editingResourceId;
   for (const f of Array.from(e.target.files)) {
-    if (f.size > 40 * 1024 * 1024) { toast(f.name + ' dépasse 40 Mo.'); continue; }
     btn.disabled = true; btn.textContent = 'Envoi de ' + f.name + '…';
     try {
-      await api('/resources/' + id + '/files?name=' + encodeURIComponent(f.name), { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } });
+      try {
+        await uploadResourceFileDirect(f, id, (p) => { btn.textContent = `Envoi de ${f.name}… ${p} %`; });
+      } catch (err) {
+        if (err.status !== 501) throw err;
+        // Cloudinary non configuré : ancien mode, le fichier passe par le serveur et reste limité à 40 Mo.
+        if (f.size > 40 * 1024 * 1024) throw new Error(f.name + ' dépasse 40 Mo (configure Cloudinary pour lever cette limite).');
+        await api('/resources/' + id + '/files?name=' + encodeURIComponent(f.name), { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } });
+      }
       toast(f.name + ' ajouté');
     } catch (err) { toast(err.message); }
   }

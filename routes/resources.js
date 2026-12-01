@@ -187,6 +187,62 @@ router.get('/:id/files', requireAuth, async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ error: 'Erreur serveur.' }); }
 });
 
+// ---- Envoi direct navigateur → Cloudinary (aucune limite de taille côté site) ----
+// 1) /sign : le serveur valide la demande et renvoie une signature pour un emplacement précis ;
+// 2) le navigateur envoie le fichier (par morceaux de 20 Mo) directement à Cloudinary ;
+// 3) /register : le serveur vérifie chez Cloudinary que le fichier existe, puis l'enregistre en base.
+// Limite facultative côté site : MAX_UPLOAD_MB (sinon seule ton offre Cloudinary limite la taille).
+const cleanFileName = (raw) => String(raw || '').replace(/[\\/\r\n"]/g, '_').slice(0, 150);
+const extOf = (n) => (String(n).split('.').pop() || '').toLowerCase();
+
+router.post('/:id/files/sign', requireAuth, async (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+  if (!cloud.isConfigured()) return res.status(501).json({ error: 'Cloudinary non configuré : envoi par le serveur (40 Mo max).', fallback: true });
+  const name = cleanFileName((req.body || {}).name);
+  if (!name || !FILE_TYPES[extOf(name)]) return res.status(400).json({ error: 'Format non accepté (PDF, ZIP, EPUB, MP4, MP3, DOCX, XLSX, PPTX).' });
+  const size = Number((req.body || {}).size);
+  const maxMb = Number(process.env.MAX_UPLOAD_MB);
+  if (maxMb > 0 && size > maxMb * 1048576) return res.status(400).json({ error: `${name} dépasse la limite de ${maxMb} Mo.` });
+  try {
+    const n = await pool.query('SELECT COUNT(*)::int AS c FROM resource_files WHERE resource_id=$1', [req.params.id]);
+    if (n.rows[0].c >= 20) return res.status(400).json({ error: '20 fichiers maximum par ressource.' });
+    const exists = await pool.query('SELECT 1 FROM resources WHERE id=$1', [req.params.id]);
+    if (!exists.rowCount) return res.status(404).json({ error: 'Ressource introuvable.' });
+    const publicId = `portfolio/files/${req.params.id}/${cloud.rand()}/${name.replace(/[^\w.\-]+/g, '_')}`;
+    res.json({ ...cloud.signUpload({ publicId, type: 'private' }), name });
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Erreur serveur.' }); }
+});
+
+router.post('/:id/files/register', requireAuth, async (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
+  if (!cloud.isConfigured()) return res.status(501).json({ error: 'Cloudinary non configuré.' });
+  const publicId = String((req.body || {}).publicId || '');
+  const name = cleanFileName((req.body || {}).name);
+  // Le public_id doit être EXACTEMENT de la forme générée par /sign pour CETTE ressource.
+  if (!new RegExp(`^portfolio/files/${req.params.id}/[a-f0-9]{16}/[\\w.\\-]+$`).test(publicId) || !FILE_TYPES[extOf(name)] || extOf(publicId) !== extOf(name)) {
+    return res.status(400).json({ error: 'Fichier invalide.' });
+  }
+  try {
+    const dup = await pool.query('SELECT 1 FROM resource_files WHERE cloudinary_public_id=$1', [publicId]);
+    if (dup.rowCount) return res.status(409).json({ error: 'Fichier déjà enregistré.' });
+    let info;
+    try { info = await cloud.getResource(publicId, { resourceType: 'raw', type: 'private' }); }
+    catch (e) { if (e.status === 404) return res.status(400).json({ error: 'Fichier introuvable chez Cloudinary : l’envoi n’a pas abouti.' }); throw e; }
+    const n = await pool.query('SELECT COUNT(*)::int AS c FROM resource_files WHERE resource_id=$1', [req.params.id]);
+    if (n.rows[0].c >= 20) { destroyFile(publicId); return res.status(400).json({ error: '20 fichiers maximum par ressource.' }); }
+    try {
+      const q = await pool.query(
+        'INSERT INTO resource_files (resource_id, name, mime, size, data, cloudinary_public_id) VALUES ($1,$2,$3,$4,NULL,$5) RETURNING id, name, size',
+        [req.params.id, name, FILE_TYPES[extOf(name)], Number(info.bytes) || 0, publicId]);
+      res.status(201).json(q.rows[0]);
+    } catch (e) { destroyFile(publicId); throw e; }
+  } catch (e) {
+    console.error(e);
+    const ce = cloud.httpError(e); if (ce) return res.status(ce.status).json({ error: ce.error });
+    res.status(e.code === '23503' ? 404 : 500).json({ error: e.code === '23503' ? 'Ressource introuvable.' : 'Erreur serveur.' });
+  }
+});
+
 router.post('/:id/files', requireAuth, rawFile, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
   if (process.env.VERCEL) return res.status(501).json({ error: "Sur Vercel, l'envoi de fichiers est limité à 4,5 Mo. Utilise le champ « Lien de livraison » (Drive, Mega…)." });

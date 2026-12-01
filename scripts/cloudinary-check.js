@@ -1,6 +1,7 @@
 // Vérifie en ~10 secondes que tes identifiants Cloudinary fonctionnent pour les 3 usages du site :
 // image publique, fichier privé, téléchargement signé, suppression.   Usage :  node scripts/cloudinary-check.js
 require('dotenv').config();
+const crypto = require('crypto');
 const cloud = require('../utils/cloudinary');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -30,6 +31,26 @@ const step = async (name, fn) => {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     if (Buffer.compare(Buffer.from(await r.arrayBuffer()), payload) !== 0) throw new Error('contenu différent');
   });
+  // Envoi direct depuis le navigateur : signature serveur + envoi par le client (ici simulé en Node).
+  const directForm = (s, blob, name) => { const f = new FormData(); f.append('api_key', s.apiKey); f.append('timestamp', s.timestamp); f.append('signature', s.signature); f.append('type', s.type); f.append('public_id', s.publicId); f.append('file', blob, name); return f; };
+  const directId = id + '/direct.txt', bigId = id + '/gros.zip';
+  await step('envoi direct signé (comme le navigateur)', async () => {
+    const s = cloud.signUpload({ publicId: directId });
+    const r = await fetch(s.uploadUrl, { method: 'POST', body: directForm(s, new Blob([payload]), 'direct.txt') }); const j = await r.json();
+    if (!r.ok) throw new Error((j.error && j.error.message) || 'HTTP ' + r.status); return j.public_id;
+  });
+  await step('API Admin : lecture de la taille réelle', async () => {
+    const r = await cloud.getResource(directId); if (r.bytes !== payload.length) throw new Error(`taille ${r.bytes} ≠ ${payload.length}`); return r.bytes + ' octets';
+  });
+  await step('envoi par morceaux (5 Mo + 1 Mo)', async () => {
+    const big = crypto.randomBytes(6 * 1048576), s = cloud.signUpload({ publicId: bigId }), uid = cloud.rand(); let last;
+    for (const [a, b] of [[0, 5 * 1048576], [5 * 1048576, big.length]]) {
+      const r = await fetch(s.uploadUrl, { method: 'POST', body: directForm(s, new Blob([big.subarray(a, b)]), 'gros.zip'), headers: { 'X-Unique-Upload-Id': uid, 'Content-Range': `bytes ${a}-${b - 1}/${big.length}` } });
+      last = await r.json(); if (!r.ok) throw new Error((last.error && last.error.message) || 'HTTP ' + r.status);
+    }
+    const info = await cloud.getResource(bigId); if (info.bytes !== big.length) throw new Error(`taille reconstituée ${info.bytes} ≠ ${big.length}`); return info.bytes + ' octets reconstitués';
+  });
+  await step('nettoyage envois directs', async () => { await cloud.destroy(directId, { resourceType: 'raw', type: 'private' }); await cloud.destroy(bigId, { resourceType: 'raw', type: 'private' }); });
   await step('nettoyage image', async () => { const r = await cloud.destroy(id + '-img'); return r.result; });
   await step('nettoyage fichier privé', async () => { const r = await cloud.destroy(privId, { resourceType: 'raw', type: 'private' }); return r.result; });
 

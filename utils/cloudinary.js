@@ -86,6 +86,28 @@ function privateDownloadUrl(publicId, { resourceType = 'raw', type = 'private', 
   return `${apiBase()}/v1_1/${c.cloud}/${resourceType}/download?${qs}`;
 }
 
+// Envoi DIRECT navigateur → Cloudinary : le serveur ne fait que signer. La signature couvre
+// public_id + type + timestamp ; le navigateur ne peut donc écrire qu'à l'emplacement prévu.
+function signUpload({ publicId, type = 'private', resourceType = 'raw' }) {
+  const c = need();
+  const params = { timestamp: now(), type, public_id: publicId };
+  return {
+    uploadUrl: `${apiBase()}/v1_1/${c.cloud}/${resourceType}/upload`,
+    apiKey: c.key, timestamp: params.timestamp, signature: sign(params, c.secret), type, publicId
+  };
+}
+
+// API Admin : détails d'un fichier (sert à confirmer qu'un envoi direct a bien abouti et à lire sa taille réelle).
+async function getResource(publicId, { resourceType = 'raw', type = 'private' } = {}) {
+  const c = need();
+  const path = publicId.split('/').map(encodeURIComponent).join('/');
+  const res = await fetch(`${apiBase()}/v1_1/${c.cloud}/resources/${resourceType}/${type}/${path}`, {
+    headers: { Authorization: 'Basic ' + Buffer.from(`${c.key}:${c.secret}`).toString('base64') },
+    signal: AbortSignal.timeout(30_000)
+  });
+  return parse(res);
+}
+
 // Livraison optimisée : format et qualité automatiques selon le navigateur.
 const optimizeUrl = (url) => String(url).replace('/image/upload/', '/image/upload/f_auto,q_auto/');
 
@@ -105,4 +127,4 @@ function httpError(e) {
   return e && e.name === 'CloudinaryError' ? { status: 502, error: `Envoi vers Cloudinary impossible : ${e.message}` } : null;
 }
 
-module.exports = { CloudinaryError, isConfigured, upload, destroy, privateDownloadUrl, optimizeUrl, persistImage, persistImages, httpError, sign, rand };
+module.exports = { CloudinaryError, isConfigured, upload, destroy, signUpload, getResource, privateDownloadUrl, optimizeUrl, persistImage, persistImages, httpError, sign, rand };

@@ -39,7 +39,7 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       fontSrc: ["'self'", 'https://fonts.gstatic.com'],
       imgSrc: ["'self'", 'data:', 'https://i.ytimg.com', 'https://res.cloudinary.com'],
-      connectSrc: ["'self'"],
+      connectSrc: ["'self'", 'https://api.cloudinary.com'], // envoi direct des fichiers vendus
       // Lecteurs vidéo des "prochains projets" (YouTube / Vimeo) et vidéos directes.
       frameSrc: ["'self'", 'https://www.youtube.com', 'https://www.youtube-nocookie.com', 'https://player.vimeo.com'],
       mediaSrc: ["'self'", 'https:', 'data:'],
