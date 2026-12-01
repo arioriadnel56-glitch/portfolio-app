@@ -18,9 +18,13 @@ function isSafeUrl(value) {
   return /^https?:\/\//i.test(value.trim());
 }
 
+// Image déjà hébergée sur Cloudinary (renvoyée telle quelle quand on ré-enregistre un projet existant).
+const CLOUDINARY_IMAGE_RE = /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/image\/upload\/[A-Za-z0-9_\-.,/%]{1,500}$/;
+
 function isValidImage(value) {
   if (!value) return true; // pas d'image = ok
   if (typeof value !== 'string') return false;
+  if (CLOUDINARY_IMAGE_RE.test(value)) return true;
   if (value.length > MAX_IMAGE_CHARS) return false;
   // Liste blanche stricte : exclut volontairement image/svg+xml, qui peut
   // contenir du JavaScript embarqué.

@@ -4,6 +4,7 @@ const { pool } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { MAX_SHORT, MAX_MEDIUM, trimTo, validateMediaArray, validatePollPayload } = require('../utils/validate');
 
+const cloud = require('../utils/cloudinary');
 const router = express.Router();
 
 // Même cookie visiteur que /api/track (nom partagé), pour identifier de
@@ -86,10 +87,16 @@ router.get('/', async (req, res) => {
   }
 });
 
+// Photos des médias → Cloudinary (si configuré) ; les vidéos sont des liens et restent inchangées.
+async function persistMedia(media) {
+  return Promise.all((media || []).map(async (m) => (m.type === 'image' ? { ...m, src: await cloud.persistImage(m.src, 'future') } : m)));
+}
+
 router.post('/', requireAuth, async (req, res) => {
   const { error, value } = validatePayload(req.body || {});
   if (error) return res.status(400).json({ error });
   try {
+    value.media = await persistMedia(value.media);
     const result = await pool.query(
       `INSERT INTO future_projects (title, description, media, poll_question, poll_options, poll_votes)
        VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
@@ -102,6 +109,7 @@ router.post('/', requireAuth, async (req, res) => {
     res.status(201).json(shapeRow(result.rows[0]));
   } catch (e) {
     console.error(e);
+    const ce = cloud.httpError(e); if (ce) return res.status(ce.status).json({ error: ce.error });
     res.status(500).json({ error: 'Erreur serveur.' });
   }
 });
@@ -111,6 +119,7 @@ router.put('/:id', requireAuth, async (req, res) => {
   const { error, value } = validatePayload(req.body || {});
   if (error) return res.status(400).json({ error });
   try {
+    value.media = await persistMedia(value.media);
     // Si les options du sondage changent, on réinitialise les votes pour
     // éviter des compteurs incohérents avec les nouvelles options.
     const existing = await pool.query('SELECT poll_options FROM future_projects WHERE id=$1', [req.params.id]);
@@ -135,6 +144,7 @@ router.put('/:id', requireAuth, async (req, res) => {
     res.json(shapeRow(result.rows[0]));
   } catch (e) {
     console.error(e);
+    const ce = cloud.httpError(e); if (ce) return res.status(ce.status).json({ error: ce.error });
     res.status(500).json({ error: 'Erreur serveur.' });
   }
 });

@@ -3,6 +3,7 @@ const { pool } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { MAX_SHORT, MAX_MEDIUM, MAX_LONG, trimTo, isSafeUrl, isValidImage } = require('../utils/validate');
 
+const cloud = require('../utils/cloudinary');
 const router = express.Router();
 
 function validateSettingsPayload(body) {
@@ -50,10 +51,12 @@ router.put('/', requireAuth, async (req, res) => {
   const { error, value } = validateSettingsPayload(req.body || {});
   if (error) return res.status(400).json({ error });
   try {
+    value.photo = await cloud.persistImage(value.photo, 'profile');
     await pool.query('UPDATE settings SET data = $1 WHERE id = 1', [value]);
     res.json({ ok: true, data: value });
   } catch (e) {
     console.error(e);
+    const ce = cloud.httpError(e); if (ce) return res.status(ce.status).json({ error: ce.error });
     res.status(500).json({ error: 'Erreur serveur.' });
   }
 });

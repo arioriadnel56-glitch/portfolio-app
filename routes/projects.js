@@ -3,6 +3,7 @@ const { pool } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { MAX_SHORT, MAX_MEDIUM, trimTo, isSafeUrl, validateImagesArray } = require('../utils/validate');
 
+const cloud = require('../utils/cloudinary');
 const router = express.Router();
 
 function validateProjectPayload(body) {
@@ -51,6 +52,8 @@ router.post('/', requireAuth, async (req, res) => {
   const { error, value } = validateProjectPayload(req.body || {});
   if (error) return res.status(400).json({ error });
   try {
+    value.images = await cloud.persistImages(value.images, 'projects'); // Cloudinary si configuré
+    value.image = value.images[0] || null;
     const result = await pool.query(
       `INSERT INTO projects (title, description, category, technologies, link, github, image, images)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
@@ -60,6 +63,7 @@ router.post('/', requireAuth, async (req, res) => {
     res.status(201).json(result.rows[0]);
   } catch (e) {
     console.error(e);
+    const ce = cloud.httpError(e); if (ce) return res.status(ce.status).json({ error: ce.error });
     res.status(500).json({ error: 'Erreur serveur.' });
   }
 });
@@ -69,6 +73,8 @@ router.put('/:id', requireAuth, async (req, res) => {
   const { error, value } = validateProjectPayload(req.body || {});
   if (error) return res.status(400).json({ error });
   try {
+    value.images = await cloud.persistImages(value.images, 'projects');
+    value.image = value.images[0] || null;
     const result = await pool.query(
       `UPDATE projects SET title=$1, description=$2, category=$3, technologies=$4,
        link=$5, github=$6, image=$7, images=$8, updated_at=now() WHERE id=$9 RETURNING *`,
@@ -79,6 +85,7 @@ router.put('/:id', requireAuth, async (req, res) => {
     res.json(result.rows[0]);
   } catch (e) {
     console.error(e);
+    const ce = cloud.httpError(e); if (ce) return res.status(ce.status).json({ error: ce.error });
     res.status(500).json({ error: 'Erreur serveur.' });
   }
 });

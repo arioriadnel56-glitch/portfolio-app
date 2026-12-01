@@ -38,7 +38,7 @@ app.use(helmet({
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-      imgSrc: ["'self'", 'data:', 'https://i.ytimg.com'],
+      imgSrc: ["'self'", 'data:', 'https://i.ytimg.com', 'https://res.cloudinary.com'],
       connectSrc: ["'self'"],
       // Lecteurs vidéo des "prochains projets" (YouTube / Vimeo) et vidéos directes.
       frameSrc: ["'self'", 'https://www.youtube.com', 'https://www.youtube-nocookie.com', 'https://player.vimeo.com'],

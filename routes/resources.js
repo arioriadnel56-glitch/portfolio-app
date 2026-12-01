@@ -5,6 +5,8 @@ const { MAX_SHORT, MAX_MEDIUM, trimTo, isSafeUrl, validateImagesArray } = requir
 
 const jwt = require('jsonwebtoken');
 const saspay = require('../utils/saspay');
+const cloud = require('../utils/cloudinary');
+const crypto = require('crypto');
 const { ADMIN_COOKIE_NAME } = require('../utils/cookies');
 
 const router = express.Router();
@@ -111,6 +113,7 @@ router.post('/', requireAuth, async (req, res) => {
   const { error, value } = validateResourcePayload(req.body || {});
   if (error) return res.status(400).json({ error });
   try {
+    value.images = await cloud.persistImages(value.images, 'resources'); // Cloudinary si configuré
     const r = await pool.query(
       `INSERT INTO resources (title, description, details, category, tags, price, currency, buy_url, images, featured, videos, delivery_url, pricing_type)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
@@ -120,6 +123,7 @@ router.post('/', requireAuth, async (req, res) => {
     res.status(201).json(format(r.rows[0], true));
   } catch (e) {
     console.error(e);
+    const ce = cloud.httpError(e); if (ce) return res.status(ce.status).json({ error: ce.error });
     res.status(500).json({ error: 'Erreur serveur.' });
   }
 });
@@ -129,6 +133,7 @@ router.put('/:id', requireAuth, async (req, res) => {
   const { error, value } = validateResourcePayload(req.body || {});
   if (error) return res.status(400).json({ error });
   try {
+    value.images = await cloud.persistImages(value.images, 'resources');
     const r = await pool.query(
       `UPDATE resources SET title=$1, description=$2, details=$3, category=$4, tags=$5, price=$6,
        currency=$7, buy_url=$8, images=$9, featured=$10, videos=$11, delivery_url=$12, pricing_type=$13, updated_at=now() WHERE id=$14 RETURNING *`,
@@ -139,6 +144,7 @@ router.put('/:id', requireAuth, async (req, res) => {
     res.json(format(r.rows[0], true));
   } catch (e) {
     console.error(e);
+    const ce = cloud.httpError(e); if (ce) return res.status(ce.status).json({ error: ce.error });
     res.status(500).json({ error: 'Erreur serveur.' });
   }
 });
@@ -146,7 +152,9 @@ router.put('/:id', requireAuth, async (req, res) => {
 router.delete('/:id', requireAuth, async (req, res) => {
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Identifiant invalide.' });
   try {
+    const own = await pool.query('SELECT cloudinary_public_id FROM resource_files WHERE resource_id=$1 AND cloudinary_public_id IS NOT NULL', [req.params.id]);
     await pool.query('DELETE FROM resources WHERE id=$1', [req.params.id]);
+    for (const f of own.rows) destroyFile(f.cloudinary_public_id);
     res.json({ ok: true });
   } catch (e) {
     console.error(e);
@@ -155,7 +163,13 @@ router.delete('/:id', requireAuth, async (req, res) => {
 });
 
 
-// ---- Fichiers vendus (PDF, ZIP, vidéos MP4…) : stockés en base, jamais publics ----
+// ---- Fichiers vendus (PDF, ZIP, vidéos MP4…) : jamais publics ----
+// Stockés sur Cloudinary (type "private") si CLOUDINARY_URL est configurée, sinon en base (ancien mode).
+// Suppression Cloudinary « au mieux » : un échec est journalisé mais ne bloque pas l'action de l'admin.
+function destroyFile(publicId) {
+  cloud.destroy(publicId, { resourceType: 'raw', type: 'private' }).catch((e) => console.error('Cloudinary destroy', publicId, e.message));
+}
+
 const FILE_TYPES = {
   pdf: 'application/pdf', zip: 'application/zip', epub: 'application/epub+zip',
   mp4: 'video/mp4', mp3: 'audio/mpeg', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -183,12 +197,27 @@ router.post('/:id/files', requireAuth, rawFile, async (req, res) => {
   try {
     const n = await pool.query('SELECT COUNT(*)::int AS c FROM resource_files WHERE resource_id=$1', [req.params.id]);
     if (n.rows[0].c >= 20) return res.status(400).json({ error: '20 fichiers maximum par ressource.' });
+    if (cloud.isConfigured()) {
+      const exists = await pool.query('SELECT 1 FROM resources WHERE id=$1', [req.params.id]);
+      if (!exists.rowCount) return res.status(404).json({ error: 'Ressource introuvable.' });
+      // Chemin imprévisible ; le dernier segment = nom du fichier tel que le verra l'acheteur.
+      const safe = name.replace(/[^\w.\-]+/g, '_');
+      const publicId = `portfolio/files/${req.params.id}/${cloud.rand()}/${safe}`;
+      await cloud.upload(req.body, { resourceType: 'raw', type: 'private', publicId, filename: safe });
+      try {
+        const q = await pool.query(
+          'INSERT INTO resource_files (resource_id, name, mime, size, data, cloudinary_public_id) VALUES ($1,$2,$3,$4,NULL,$5) RETURNING id, name, size',
+          [req.params.id, name, FILE_TYPES[ext], req.body.length, publicId]);
+        return res.status(201).json(q.rows[0]);
+      } catch (e) { destroyFile(publicId); throw e; } // pas d'orphelin si l'enregistrement échoue
+    }
     const q = await pool.query(
       'INSERT INTO resource_files (resource_id, name, mime, size, data) VALUES ($1,$2,$3,$4,$5) RETURNING id, name, size',
       [req.params.id, name, FILE_TYPES[ext], req.body.length, req.body]);
     res.status(201).json(q.rows[0]);
   } catch (e) {
     console.error(e);
+    const ce = cloud.httpError(e); if (ce) return res.status(ce.status).json({ error: ce.error });
     res.status(e.code === '23503' ? 404 : 500).json({ error: e.code === '23503' ? 'Ressource introuvable.' : 'Erreur serveur.' });
   }
 });
@@ -196,7 +225,8 @@ router.post('/:id/files', requireAuth, rawFile, async (req, res) => {
 router.delete('/:id/files/:fid', requireAuth, async (req, res) => {
   if (!/^\d+$/.test(req.params.id) || !/^\d+$/.test(req.params.fid)) return res.status(400).json({ error: 'Identifiant invalide.' });
   try {
-    await pool.query('DELETE FROM resource_files WHERE id=$1 AND resource_id=$2', [req.params.fid, req.params.id]);
+    const d = await pool.query('DELETE FROM resource_files WHERE id=$1 AND resource_id=$2 RETURNING cloudinary_public_id', [req.params.fid, req.params.id]);
+    for (const f of d.rows) if (f.cloudinary_public_id) destroyFile(f.cloudinary_public_id);
     res.json({ ok: true });
   } catch (e) { console.error(e); res.status(500).json({ error: 'Erreur serveur.' }); }
 });

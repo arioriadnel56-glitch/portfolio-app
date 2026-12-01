@@ -155,3 +155,9 @@ CREATE TABLE IF NOT EXISTS app_secrets (
   value TEXT NOT NULL,
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+
+-- Stockage des fichiers vendus sur Cloudinary (type "private") : on garde l'identifiant Cloudinary
+-- au lieu des octets. Les anciens fichiers (colonne data) restent servis tant qu'ils ne sont pas migrés
+-- (voir scripts/migrate-to-cloudinary.js).
+ALTER TABLE resource_files ADD COLUMN IF NOT EXISTS cloudinary_public_id TEXT;
+ALTER TABLE resource_files ALTER COLUMN data DROP NOT NULL;

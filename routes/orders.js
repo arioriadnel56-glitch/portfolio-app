@@ -2,6 +2,7 @@ const config = require('../utils/config');
 const express = require('express');
 const crypto = require('crypto');
 const { pool } = require('../db');
+const { sendStoredFile } = require('../utils/files');
 const { requireAuth } = require('../middleware/auth');
 const saspay = require('../utils/saspay');
 const { sendMail } = require('../utils/mail');
@@ -199,16 +200,10 @@ router.get('/by-token/:token/files/:fid', async (req, res) => {
   if (!/^[a-f0-9]{48}$/.test(req.params.token) || !/^\d+$/.test(req.params.fid)) return res.status(404).end();
   try {
     const q = await pool.query(
-      `SELECT f.name, f.mime, f.data FROM orders o JOIN resource_files f ON f.resource_id = o.resource_id
+      `SELECT f.name, f.mime, f.data, f.cloudinary_public_id FROM orders o JOIN resource_files f ON f.resource_id = o.resource_id
        WHERE o.token=$1 AND o.status='PAID' AND f.id=$2`, [req.params.token, req.params.fid]);
     if (!q.rowCount) return res.status(404).json({ error: 'Fichier introuvable.' });
-    const f = q.rows[0];
-    res.set({
-      'Content-Type': f.mime,
-      'Content-Disposition': `attachment; filename="${f.name.replace(/[^\w.\- ]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
-      'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store'
-    });
-    res.send(f.data);
+    sendStoredFile(res, q.rows[0]);
   } catch (e) { console.error(e); res.status(500).json({ error: 'Erreur serveur.' }); }
 });
 
