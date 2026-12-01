@@ -464,6 +464,12 @@
         <div class="admin-field"><label for="res-desc">Description courte (affichée sur la carte)</label><textarea id="res-desc" maxlength="3000"></textarea></div>
         <div class="admin-field"><label for="res-details">Détails (affichés dans la fiche : contenu, ce qui est inclus, prérequis…)</label><textarea id="res-details" style="min-height:120px;" maxlength="8000"></textarea></div>
         <div class="admin-field">
+          <label>Commandes à copier (visibles par l'acheteur uniquement après paiement)</label>
+          <p class="admin-hint">Chaque commande s'affiche chez l'acheteur avec un bouton « Copier ». Elles ne sont jamais envoyées aux visiteurs avant l'achat ; elles sont aussi incluses dans l'e-mail de confirmation.</p>
+          <div id="res-commands-list" class="lesson-edit-list"></div>
+          <button type="button" class="exit-admin" id="res-add-command">+ Ajouter une commande</button>
+        </div>
+        <div class="admin-field">
           <label>Vidéos explicatives (leçons de la formation)</label>
           <p class="admin-hint">Colle le lien de chaque vidéo (YouTube, Vimeo ou fichier .mp4). Coche « Aperçu gratuit » pour les leçons visibles par tous ; les autres s'affichent verrouillées et leur lien n'est jamais envoyé aux visiteurs. Astuce : utilise des vidéos YouTube « non répertoriées ».</p>
           <div id="res-videos-list" class="lesson-edit-list"></div>

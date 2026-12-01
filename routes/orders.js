@@ -62,15 +62,34 @@ async function reconcileOrder(order, baseUrl, awaitMail = false) {
 async function notifyPaid(order, baseUrl) {
   const access = `${baseUrl}/?commande=${order.token}`;
   const download = `${baseUrl}/api/download/${order.token}`;
-  const thanks = order.amount > 0
-    ? `Merci pour ton paiement de <strong>${esc(order.amount)} ${esc(order.currency)}</strong> pour <strong>${esc(order.resource_title)}</strong> !`
-    : `Merci d'avoir téléchargé <strong>${esc(order.resource_title)}</strong> !`;
+  const paid = order.amount > 0;
+  const ref = `CMD-${String(order.id).padStart(5, '0')}`;
+  const date = new Date(order.paid_at || Date.now()).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Africa/Abidjan' });
+  // Commandes copiables de la ressource (visibles uniquement par l'acheteur, après paiement).
+  let commands = [];
+  if (order.resource_id) {
+    const c = await pool.query('SELECT commands FROM resources WHERE id=$1', [order.resource_id]).catch(() => ({ rows: [] }));
+    commands = (c.rows[0] && c.rows[0].commands) || [];
+  }
+  const cmdHtml = commands.length
+    ? `<h3 style="margin:24px 0 8px">Tes commandes</h3>` + commands.map((c) =>
+        `<p style="margin:12px 0 4px"><strong>${esc(c.label || 'Commande')}</strong>${c.note ? `<br><span style="color:#666">${esc(c.note)}</span>` : ''}</p>` +
+        `<pre style="background:#111;color:#f5f5f5;padding:12px;border-radius:8px;white-space:pre-wrap;word-break:break-all;font-size:13px">${esc(c.command)}</pre>`).join('')
+    : '';
+  const row = (k, v) => `<tr><td style="padding:6px 16px 6px 0;color:#666">${k}</td><td style="padding:6px 0"><strong>${v}</strong></td></tr>`;
   const sent = await sendMail({
     to: order.buyer_email,
-    subject: `Ton accès : ${order.resource_title}`,
-    html: `<p>Bonjour${order.buyer_name ? ' ' + esc(order.buyer_name) : ''},</p><p>${thanks}</p>
+    subject: `Confirmation de ta commande ${ref} : ${order.resource_title}`,
+    html: `<p>Bonjour ${esc(order.buyer_name || '')},</p>
+      <p>${paid ? 'Ton paiement est bien confirmé, merci !' : 'Merci, ta commande est bien enregistrée !'}</p>
+      <table style="border-collapse:collapse;margin:12px 0">
+        ${row('Référence', esc(ref))}${row('Produit', esc(order.resource_title))}
+        ${row('Montant', paid ? `${esc(order.amount)} ${esc(order.currency)}` : 'Gratuit')}${row('Date', esc(date))}
+      </table>
       <p><a href="${esc(download)}" style="display:inline-block;background:#FF4D1F;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700">Télécharger</a></p>
-      <p>Tu peux aussi retrouver tous tes fichiers à tout moment ici :<br><a href="${esc(access)}">${esc(access)}</a></p><p>Garde cet email précieusement : ces liens sont personnels.</p>`
+      <p>Retrouve tes fichiers${commands.length ? ' et tes commandes' : ''} à tout moment ici :<br><a href="${esc(access)}">${esc(access)}</a></p>
+      ${cmdHtml}
+      <p>Garde cet email précieusement : ces liens sont personnels.</p>`
   });
   if (order.amount > 0) {
     const s = await pool.query("SELECT data FROM settings LIMIT 1").catch(() => ({ rows: [] }));
@@ -98,8 +117,9 @@ async function reconcilePending(baseUrl) {
 //                    sans SasPay ; > 0 → commande PENDING + SasPay, débloquée par le webhook.
 router.post('/', async (req, res) => {
   const body = req.body || {};
-  const name = trimTo(body.name, MAX_SHORT); // optionnel : l'e-mail suffit
+  const name = trimTo(body.name, MAX_SHORT);
   const email = trimTo(body.email, MAX_SHORT);
+  if (name.length < 2) return res.status(400).json({ error: 'Indique ton nom.' });
   const phone = trimTo(body.phone, 30);
   if (!isValidEmail(email)) return res.status(400).json({ error: 'Adresse email invalide.' });
   if (phone && !/^\+?[0-9 ()-]{6,30}$/.test(phone)) return res.status(400).json({ error: 'Numéro de téléphone invalide.' });
@@ -134,7 +154,8 @@ router.post('/', async (req, res) => {
         [token, resource.id, resource.title, resource.currency, name, email, phone || null]
       );
       const emailSent = await notifyPaid(free.rows[0], base).catch((e) => { console.error(e); return false; });
-      return res.status(201).json({ token, status: 'PAID', free: true, downloadUrl: `/api/download/${token}`, emailSent: !!emailSent });
+      const cm = await pool.query('SELECT commands FROM resources WHERE id=$1', [resource.id]);
+      return res.status(201).json({ token, status: 'PAID', free: true, commands: (cm.rows[0] && cm.rows[0].commands) || [], downloadUrl: `/api/download/${token}`, emailSent: !!emailSent });
     }
 
     // --- Payant (prix fixe ou pourboire > 0) : commande PENDING + session SasPay ---
@@ -180,11 +201,11 @@ router.get('/by-token/:token', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const out = { status: order.status, title: order.resource_title, buyerName: order.buyer_name };
     if (order.status === 'PAID' && order.resource_id) {
-      const r = await pool.query('SELECT title, description, images, videos, delivery_url, details FROM resources WHERE id=$1', [order.resource_id]);
+      const r = await pool.query('SELECT title, description, images, videos, delivery_url, details, commands FROM resources WHERE id=$1', [order.resource_id]);
       if (r.rowCount) {
         const x = r.rows[0];
         const f = await pool.query('SELECT id, name, size FROM resource_files WHERE resource_id=$1 ORDER BY id', [order.resource_id]);
-        out.resource = { files: f.rows, title: x.title, description: x.description, details: x.details || '', cover: (x.images || [])[0] || '', videos: x.videos || [], deliveryUrl: x.delivery_url || '' };
+        out.resource = { files: f.rows, title: x.title, description: x.description, details: x.details || '', cover: (x.images || [])[0] || '', videos: x.videos || [], deliveryUrl: x.delivery_url || '', commands: x.commands || [] };
       }
     }
     res.json(out);

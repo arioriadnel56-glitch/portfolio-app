@@ -161,3 +161,6 @@ CREATE TABLE IF NOT EXISTS app_secrets (
 -- (voir scripts/migrate-to-cloudinary.js).
 ALTER TABLE resource_files ADD COLUMN IF NOT EXISTS cloudinary_public_id TEXT;
 ALTER TABLE resource_files ALTER COLUMN data DROP NOT NULL;
+
+-- Commandes copiables (visibles par l'acheteur uniquement après paiement)
+ALTER TABLE resources ADD COLUMN IF NOT EXISTS commands JSONB NOT NULL DEFAULT '[]'::jsonb;

@@ -1106,29 +1106,61 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TIP_MIN = 100; // doit rester identique à MIN_PAID_AMOUNT dans routes/orders.js
 
-// Mode FIXED : e-mail + « Acheter maintenant — [Prix] ». Le prix n'est jamais envoyé : le serveur le lit en base.
+// Commandes copiables (affichées uniquement à l'acheteur, après paiement).
+function commandsHtml(cmds) {
+  if (!cmds || !cmds.length) return '';
+  return `<div class="res-lessons res-cmds"><h4>Tes commandes <span>· ${cmds.length}</span></h4>${cmds.map((c, i) => `
+    <div class="cmd-item">
+      ${c.label ? `<div class="cmd-label">${escapeHtml(c.label)}</div>` : ''}
+      ${c.note ? `<div class="cmd-note">${escapeHtml(c.note)}</div>` : ''}
+      <div class="cmd-box"><pre class="cmd-code" id="cmd-${i}">${escapeHtml(c.command)}</pre>
+        <button type="button" class="cmd-copy" data-cmd="${i}">Copier</button></div>
+    </div>`).join('')}</div>`;
+}
+function bindCommandCopy(root, cmds) {
+  root.querySelectorAll('.cmd-copy').forEach(btn => btn.addEventListener('click', async () => {
+    const text = (cmds[parseInt(btn.dataset.cmd, 10)] || {}).command || '';
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; }
+    catch (e) {
+      try { // repli : sélection + execCommand (anciens navigateurs / contexte non sécurisé)
+        const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove();
+      } catch (e2) { /* ignore */ }
+    }
+    if (!ok) { toast('Copie impossible : sélectionne la commande manuellement.'); return; }
+    btn.textContent = 'Copié ✓'; btn.classList.add('done');
+    setTimeout(() => { btn.textContent = 'Copier'; btn.classList.remove('done'); }, 2000);
+  }));
+}
+
+// Mode FIXED : nom + e-mail + « Acheter maintenant — [Prix] ». Le prix n'est jamais envoyé : le serveur le lit en base.
 function showCheckoutForm(r, box) {
   const cta = box.querySelector('.res-cta');
   const label = `Acheter maintenant — ${formatPrice(r)}`;
   cta.innerHTML = `
     <form class="res-checkout" id="res-checkout" novalidate>
       <p class="res-checkout-title">Paiement sécurisé — ${escapeHtml(formatPrice(r))}</p>
+      ${r.commandsCount ? `<p class="form-note">🔒 Inclut ${r.commandsCount} commande${r.commandsCount > 1 ? 's' : ''} à copier, débloquée${r.commandsCount > 1 ? 's' : ''} après paiement.</p>` : ''}
+      <div class="field"><label for="co-name">Nom complet</label><input id="co-name" type="text" autocomplete="name" maxlength="100" required></div>
       <div class="field"><label for="co-email">Email (tu y recevras ton accès)</label><input id="co-email" type="email" autocomplete="email" maxlength="200" required></div>
       <p class="form-error hidden" id="co-error"></p>
       <button class="btn btn-accent" type="submit" id="co-submit" style="width:100%;">${escapeHtml(label)}</button>
       <p class="form-note">Tu seras redirigé vers la page de paiement SasPay (Mobile Money, carte…). Le fichier t’est envoyé dès que le paiement est confirmé.</p>
     </form>`;
-  document.getElementById('co-email').focus();
+  document.getElementById('co-name').focus();
   document.getElementById('res-checkout').addEventListener('submit', async (e) => {
     e.preventDefault();
     const err = document.getElementById('co-error');
     const btn = document.getElementById('co-submit');
     err.classList.add('hidden');
+    const name = document.getElementById('co-name').value.trim();
     const email = document.getElementById('co-email').value.trim();
+    if (name.length < 2) { err.textContent = 'Indique ton nom.'; err.classList.remove('hidden'); return; }
     if (!EMAIL_RE.test(email)) { err.textContent = 'Entre une adresse e-mail valide.'; err.classList.remove('hidden'); return; }
     btn.disabled = true; btn.textContent = 'Redirection…';
     try {
-      const out = await api('/orders', { method: 'POST', body: JSON.stringify({ resourceId: r.id, email }) });
+      const out = await api('/orders', { method: 'POST', body: JSON.stringify({ resourceId: r.id, name, email }) });
       window.location.href = out.checkoutUrl;
     } catch (ex) {
       err.textContent = ex.message; err.classList.remove('hidden');
@@ -1154,6 +1186,7 @@ function showTipForm(r, box) {
         ${presets.map(([v, l]) => `<button type="button" class="tip-btn" data-tip="${v}" aria-pressed="false"${!tipsOn && v > 0 ? ' disabled' : ''}>${escapeHtml(l)}</button>`).join('')}
       </div>
       <div class="field"><label for="co-amount">Montant libre (${escapeHtml(cur)})</label><input id="co-amount" type="number" min="0" step="1" inputmode="numeric" placeholder="ex : 1500"${tipsOn ? '' : ' disabled'}></div>
+      <div class="field"><label for="co-name">Nom complet</label><input id="co-name" type="text" autocomplete="name" maxlength="100" required></div>
       <div class="field"><label for="co-email">Email (tu y recevras le PDF)</label><input id="co-email" type="email" autocomplete="email" maxlength="200" required></div>
       <p class="form-error hidden" id="co-error"></p>
       <button class="btn btn-accent" type="submit" id="co-submit" style="width:100%;"></button>
@@ -1182,20 +1215,22 @@ function showTipForm(r, box) {
   form.querySelectorAll('.tip-btn').forEach(b => b.addEventListener('click', () => { preset = Number(b.dataset.tip); custom.value = ''; err.classList.add('hidden'); refresh(); }));
   custom.addEventListener('input', () => { err.classList.add('hidden'); refresh(); });
   refresh();
-  document.getElementById('co-email').focus();
+  document.getElementById('co-name').focus();
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     err.classList.add('hidden');
+    const name = document.getElementById('co-name').value.trim();
     const email = document.getElementById('co-email').value.trim();
     const amount = currentAmount();
     const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); };
+    if (name.length < 2) return fail('Indique ton nom.');
     if (!EMAIL_RE.test(email)) return fail('Entre une adresse e-mail valide.');
     if (!Number.isInteger(amount) || amount < 0) return fail('Montant invalide.');
     if (amount > 0 && amount < TIP_MIN) return fail(`Montant minimum : ${TIP_MIN} ${cur} (ou 0 pour gratuit).`);
     btn.disabled = true; btn.textContent = amount > 0 ? 'Redirection…' : 'Préparation…';
     try {
-      const out = await api('/orders', { method: 'POST', body: JSON.stringify({ resourceId: r.id, email, amount }) });
+      const out = await api('/orders', { method: 'POST', body: JSON.stringify({ resourceId: r.id, name, email, amount }) });
       if (out.checkoutUrl) { window.location.href = out.checkoutUrl; return; }
       // Gratuit : commande déjà PAID → bouton de téléchargement sécurisé tout de suite.
       cta.innerHTML = `
@@ -1203,7 +1238,9 @@ function showTipForm(r, box) {
           <p class="res-checkout-title">🎉 Merci !</p>
           <p class="tip-lead">${out.emailSent ? `Le PDF a aussi été envoyé à ${escapeHtml(email)}.` : 'Utilise le bouton ci-dessous pour récupérer ton PDF.'}</p>
           <a class="btn btn-accent" href="${API}/download/${encodeURIComponent(out.token)}" style="width:100%;">⬇ Télécharger le PDF</a>
+          ${commandsHtml(out.commands)}
         </div>`;
+      bindCommandCopy(cta, out.commands || []);
     } catch (ex) {
       fail(ex.message); btn.disabled = false; refresh();
     }
@@ -1276,12 +1313,14 @@ async function openOrderView(token) {
         <p class="res-desc">Merci ${escapeHtml(o.buyerName || '')} ! Voici ton accès. <strong>Garde ce lien</strong> (il t'a aussi été envoyé par email) pour revenir quand tu veux.</p>
         ${res.details ? `<div class="res-details">${escapeHtml(res.details)}</div>` : ''}
         ${videos.length ? `<div class="res-lessons"><h4>Tes vidéos <span>· ${videos.length}</span></h4><ol>${videos.map((v, i) => `<li><button type="button" class="lesson" data-lesson="${i}"><span class="lesson-idx">▶</span><span class="lesson-title">${escapeHtml(v.title)}</span><span class="lesson-dur">${escapeHtml(v.duration || '')}</span></button></li>`).join('')}</ol></div>` : ''}
+        ${commandsHtml(res.commands)}
         ${(res.files || []).length ? `<div class="res-lessons"><h4>Tes fichiers <span>· ${res.files.length}</span></h4><ol>${res.files.map(f => `<li><a class="lesson" href="${API}/orders/by-token/${encodeURIComponent(token)}/files/${f.id}" download><span class="lesson-idx">⬇</span><span class="lesson-title">${escapeHtml(f.name)}</span><span class="lesson-dur">${fmtSize(f.size)}</span></a></li>`).join('')}</ol></div>` : ''}
         <div class="res-cta">
           ${res.deliveryUrl ? `<a class="btn btn-accent" href="${escapeHtml(res.deliveryUrl)}" target="_blank" rel="noopener noreferrer">Télécharger mes fichiers</a>` : ''}
           <button type="button" class="btn btn-ghost" id="order-copy">Copier mon lien d'accès</button>
         </div>
       </div>`);
+    bindCommandCopy(box, res.commands || []);
     box.querySelectorAll('[data-lesson]').forEach(btn => btn.addEventListener('click', () => {
       playInto(box.querySelector('.res-main'), videos[parseInt(btn.dataset.lesson, 10)]);
       box.querySelectorAll('[data-lesson]').forEach(b => b.classList.toggle('active', b === btn));
@@ -1423,6 +1462,31 @@ document.getElementById('res-add-video').addEventListener('click', () => {
 
 let resImages = [];
 let resVideos = [];
+let resCommands = [];
+function renderResCommands() {
+  const box = document.getElementById('res-commands-list');
+  if (!box) return;
+  box.innerHTML = resCommands.map((c, i) => `
+    <div class="lesson-edit cmd-edit" data-i="${i}">
+      <input type="text" data-f="label" placeholder="Titre (ex : Installer les dépendances)" maxlength="150" value="${escapeHtml(c.label)}">
+      <textarea data-f="command" rows="3" placeholder="La commande à copier" maxlength="4000" spellcheck="false">${escapeHtml(c.command)}</textarea>
+      <input type="text" data-f="note" placeholder="Note (optionnel)" maxlength="500" value="${escapeHtml(c.note)}">
+      <button type="button" class="link-btn" data-rm>Supprimer</button>
+    </div>`).join('');
+  box.querySelectorAll('.cmd-edit').forEach(row => {
+    const i = parseInt(row.dataset.i, 10);
+    row.querySelectorAll('[data-f]').forEach(inp => inp.addEventListener('input', () => { resCommands[i][inp.dataset.f] = inp.value; }));
+    row.querySelector('[data-rm]').addEventListener('click', () => { resCommands.splice(i, 1); renderResCommands(); });
+  });
+}
+document.getElementById('res-add-command').addEventListener('click', () => {
+  if (resCommands.length >= 50) { toast('Maximum 50 commandes.'); return; }
+  resCommands.push({ label: '', command: '', note: '' });
+  renderResCommands();
+  const last = document.querySelectorAll('#res-commands-list .cmd-edit textarea');
+  if (last.length) last[last.length - 1].focus();
+});
+
 let editingResourceId = null;
 const resEl = (id) => document.getElementById(id);
 
@@ -1540,6 +1604,8 @@ function resetResourceForm() {
   resImages = [];
   resVideos = [];
   renderResVideos();
+  resCommands = [];
+  renderResCommands();
   ['res-title', 'res-category', 'res-desc', 'res-details', 'res-price', 'res-buy', 'res-tags', 'res-delivery'].forEach(id => { resEl(id).value = ''; });
   resEl('res-currency').value = 'FCFA';
   resEl('res-pricing').value = 'FIXED';
@@ -1576,6 +1642,7 @@ resEl('res-save').addEventListener('click', async () => {
     tags: resEl('res-tags').value.trim(),
     featured: resEl('res-featured').checked,
     images: resImages,
+    commands: resCommands.filter(c => c.command.trim()),
     videos: resVideos.filter(v => v.title.trim() || v.url.trim())
   };
   if (!payload.title || !payload.description) { toast('Titre et description requis.'); return; }
@@ -1621,6 +1688,8 @@ function renderAdminResources() {
     if ((r.videos || []).some(v => v.locked)) { toast('Données incomplètes : recharge la page puis réessaie.'); return; }
     editingResourceId = r.id;
     resImages = (r.images || []).slice();
+    resCommands = (r.commands || []).map(c => ({ label: c.label || '', command: c.command || '', note: c.note || '' }));
+    renderResCommands();
     resVideos = (r.videos || []).filter(v => !v.locked).map(v => ({ title: v.title || '', url: v.url || '', duration: v.duration || '', preview: !!v.preview }));
     renderResVideos();
     resEl('res-title').value = r.title; resEl('res-category').value = r.category;

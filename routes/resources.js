@@ -71,8 +71,22 @@ function validateResourcePayload(body) {
   const videosResult = validateVideos(body.videos);
   if (videosResult.error) return { error: videosResult.error };
 
+  // Commandes copiables : visibles par l'acheteur uniquement après paiement.
+  const commands = [];
+  if (body.commands !== undefined && body.commands !== null) {
+    if (!Array.isArray(body.commands)) return { error: 'Commandes invalides.' };
+    if (body.commands.length > 50) return { error: 'Maximum 50 commandes par ressource.' };
+    for (const c of body.commands) {
+      const command = String((c && c.command) || '').replace(/\r\n/g, '\n').trim();
+      if (!command) continue;
+      if (command.length > 4000) return { error: 'Une commande est trop longue (4000 caractères maximum).' };
+      commands.push({ label: String((c && c.label) || '').trim().slice(0, 150), command, note: String((c && c.note) || '').trim().slice(0, 500) });
+    }
+  }
+
   return {
     value: {
+      commands,
       videos: videosResult.value,
       title, description, details, category, tags, price, pricingType, currency, buyUrl, deliveryUrl,
       images: imagesResult.value, featured: body.featured === true
@@ -91,6 +105,8 @@ function format(r, admin) {
     // même sans SasPay ; seuls les pourboires > 0 en ont besoin (tipsEnabled).
     payable: tipMode ? !r.buy_url : (saspay.isConfigured() && r.price > 0 && !r.buy_url),
     tipsEnabled: saspay.isConfigured(),
+    commandsCount: (r.commands || []).length,
+    commands: admin ? (r.commands || []) : undefined, // jamais exposées publiquement
     images: r.images || [],
     // Gratuit + pourboire : les vidéos non "aperçu" restent verrouillées jusqu'à la commande (e-mail).
     videos: (r.videos || []).map(v => (admin || v.preview || (r.price === 0 && !tipMode)) ? v : { title: v.title, duration: v.duration, preview: false, locked: true }), featured: r.featured, createdAt: r.created_at
@@ -115,10 +131,10 @@ router.post('/', requireAuth, async (req, res) => {
   try {
     value.images = await cloud.persistImages(value.images, 'resources'); // Cloudinary si configuré
     const r = await pool.query(
-      `INSERT INTO resources (title, description, details, category, tags, price, currency, buy_url, images, featured, videos, delivery_url, pricing_type)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+      `INSERT INTO resources (title, description, details, category, tags, price, currency, buy_url, images, featured, videos, delivery_url, pricing_type, commands)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
       [value.title, value.description, value.details || null, value.category || null, value.tags || null,
-        value.price, value.currency, value.buyUrl || null, JSON.stringify(value.images), value.featured, JSON.stringify(value.videos), value.deliveryUrl || null, value.pricingType]
+        value.price, value.currency, value.buyUrl || null, JSON.stringify(value.images), value.featured, JSON.stringify(value.videos), value.deliveryUrl || null, value.pricingType, JSON.stringify(value.commands)]
     );
     res.status(201).json(format(r.rows[0], true));
   } catch (e) {
@@ -136,9 +152,9 @@ router.put('/:id', requireAuth, async (req, res) => {
     value.images = await cloud.persistImages(value.images, 'resources');
     const r = await pool.query(
       `UPDATE resources SET title=$1, description=$2, details=$3, category=$4, tags=$5, price=$6,
-       currency=$7, buy_url=$8, images=$9, featured=$10, videos=$11, delivery_url=$12, pricing_type=$13, updated_at=now() WHERE id=$14 RETURNING *`,
+       currency=$7, buy_url=$8, images=$9, featured=$10, videos=$11, delivery_url=$12, pricing_type=$13, commands=$14, updated_at=now() WHERE id=$15 RETURNING *`,
       [value.title, value.description, value.details || null, value.category || null, value.tags || null,
-        value.price, value.currency, value.buyUrl || null, JSON.stringify(value.images), value.featured, JSON.stringify(value.videos), value.deliveryUrl || null, value.pricingType, req.params.id]
+        value.price, value.currency, value.buyUrl || null, JSON.stringify(value.images), value.featured, JSON.stringify(value.videos), value.deliveryUrl || null, value.pricingType, JSON.stringify(value.commands), req.params.id]
     );
     if (r.rowCount === 0) return res.status(404).json({ error: 'Ressource introuvable.' });
     res.json(format(r.rows[0], true));
