@@ -118,6 +118,10 @@ app.post('/api/saspay/webhook', saspayWebhook);
 app.use('/api/orders', (req, res, next) => (req.method === 'POST' ? orderLimiter(req, res, next) : next()));
 app.use('/api/orders', ordersRoutes);
 app.use('/api/download', require('./routes/download'));
+// Anti-spam sur l'inscription à l'entrée de la boutique
+const visitorLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Trop d’inscriptions depuis cette connexion. Réessaie plus tard.' } });
+app.use('/api/visitors', (req, res, next) => (req.method === 'POST' ? visitorLimiter(req, res, next) : next()));
+app.use('/api/visitors', require('./routes/visitors'));
 app.use('/api/reviews', reviewsRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/track', trackRoutes);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'adnel-portfolio-v4';
+const CACHE_NAME = 'adnel-portfolio-v5';
 const APP_SHELL = ['/', '/index.html', '/styles.css', '/theme.js', '/app.js', '/shop-scene.js', '/manifest.json'];
 
 self.addEventListener('install', (event) => {

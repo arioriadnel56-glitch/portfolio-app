@@ -211,7 +211,7 @@
   const sync = () => { T.e = entered ? 1 : 0; T.v = (hover || entered) ? 1 : 0; host.classList.toggle('is-entered', entered); kick(); };
   const api = {
     isOpen: () => entered,
-    open() { if (entered) return; entered = true; sync(); listeners.forEach(f => f(true)); },
+    open() { if (entered) return; if (api.guard && !api.guard()) return; entered = true; sync(); listeners.forEach(f => f(true)); },
     close() { if (!entered) return; entered = false; sync(); listeners.forEach(f => f(false)); },
     toggle() { entered ? api.close() : api.open(); },
     onChange(f) { listeners.push(f); }

@@ -907,3 +907,16 @@ html.shop-only #boutique { padding-top: 110px; min-height: 70vh; }
 .shop-inside.open .shop-card{opacity:1;transform:none;transition:opacity .5s ease,transform .6s cubic-bezier(.2,.7,.2,1),box-shadow .3s,border-color .3s;transition-delay:calc(.35s + var(--i,0) * 70ms),calc(.35s + var(--i,0) * 70ms),0s,0s;}
 .shop-inside.open .shop-card:hover{transform:translateY(-6px);transition-delay:0s;}
 @media (prefers-reduced-motion:reduce){.shop-inside,.shop-inside.open .shop-card{transition:none !important}.shop-inside .shop-card{transform:none}}
+
+/* Inscription à l'entrée de la boutique */
+.shop-register{max-width:520px;margin:18px auto 0;padding:26px;border:1px solid var(--ink);border-radius:18px;background:var(--surface);box-shadow:var(--shadow);opacity:0;transform:translateY(12px);transition:opacity .45s ease,transform .5s cubic-bezier(.2,.7,.2,1);}
+.shop-register.show{opacity:1;transform:none;}
+.shop-register h3{margin:0 0 6px;font-size:1.25rem;font-weight:900;letter-spacing:-.02em;}
+.shop-reg-lead{margin:0 0 18px;color:var(--muted);font-size:.95rem;}
+.shop-reg-fields{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+@media (max-width:520px){.shop-reg-fields{grid-template-columns:1fr}}
+.shop-reg-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;}
+.shop-welcome{margin:0 0 18px;font-size:1rem;color:var(--muted);}
+.shop-welcome strong{color:var(--ink);}
+.shop-welcome .link-btn{margin-left:8px;font-size:.85rem;}
+@media (prefers-reduced-motion:reduce){.shop-register{transition:none}}

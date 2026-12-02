@@ -1030,10 +1030,56 @@ function renderShop() {
     card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   });
 }
-// Porte de la boutique : ouvre / ferme les rayons.
+// Visiteur inscrit (prénom + nom), mémorisé dans ce navigateur pour ne pas redemander à chaque visite.
+const VISITOR_KEY = 'shop_visitor';
+function getVisitor() {
+  try { const v = JSON.parse(localStorage.getItem(VISITOR_KEY) || 'null'); return v && v.firstName && v.lastName ? v : null; } catch (e) { return null; }
+}
+function setVisitor(v) { try { if (v) localStorage.setItem(VISITOR_KEY, JSON.stringify(v)); else localStorage.removeItem(VISITOR_KEY); } catch (e) { /* stockage indisponible */ } }
+let sessionVisitor = getVisitor(); // repli en mémoire si le stockage est bloqué
+
+// Porte de la boutique : inscription (prénom + nom) puis ouverture des rayons.
 (function () {
   const scene = document.getElementById('shop-scene'), inside = document.getElementById('shop-inside'), btn = document.getElementById('shop-enter');
-  if (!window.ShopScene || !scene || !inside || !btn) { if (inside) { inside.classList.add('open'); inside.removeAttribute('aria-hidden'); } return; }
+  const form = document.getElementById('shop-register'), welcome = document.getElementById('shop-welcome');
+  if (!window.ShopScene || !scene || !inside || !btn || !form) { if (inside) { inside.classList.add('open'); inside.removeAttribute('aria-hidden'); } return; }
+  const err = document.getElementById('reg-error'), first = document.getElementById('reg-first'), last = document.getElementById('reg-last'), submit = document.getElementById('reg-submit');
+
+  function showWelcome() {
+    const v = sessionVisitor;
+    welcome.innerHTML = v ? `Bienvenue, <strong>${escapeHtml(v.firstName)}</strong> ! <button type="button" class="link-btn" id="reg-switch">Ce n’est pas toi ?</button>` : '';
+    const sw = document.getElementById('reg-switch');
+    if (sw) sw.addEventListener('click', () => { sessionVisitor = null; setVisitor(null); window.ShopScene.close(); showForm(); });
+  }
+  function showForm() {
+    form.classList.remove('hidden'); err.classList.add('hidden');
+    requestAnimationFrame(() => form.classList.add('show'));
+    setTimeout(() => { first.focus(); form.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120);
+  }
+  function hideForm() { form.classList.remove('show'); form.classList.add('hidden'); }
+
+  // Garde : sans inscription, la porte ne s'ouvre pas et le formulaire apparaît.
+  window.ShopScene.guard = () => { if (sessionVisitor) return true; showForm(); return false; };
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    err.classList.add('hidden');
+    const f = first.value.trim().replace(/\s+/g, ' '), l = last.value.trim().replace(/\s+/g, ' ');
+    const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); };
+    if (f.length < 2) { first.focus(); return fail('Indique ton prénom.'); }
+    if (l.length < 2) { last.focus(); return fail('Indique ton nom.'); }
+    submit.disabled = true; submit.textContent = 'Un instant…';
+    try {
+      const out = await api('/visitors', { method: 'POST', body: JSON.stringify({ firstName: f, lastName: l }) });
+      sessionVisitor = { id: out.id, firstName: out.firstName, lastName: out.lastName };
+      setVisitor(sessionVisitor);
+      hideForm(); showWelcome(); window.ShopScene.open();
+    } catch (ex) { fail(ex.message); }
+    finally { submit.disabled = false; submit.textContent = 'Entrer dans la boutique'; }
+  });
+  document.getElementById('reg-cancel').addEventListener('click', hideForm);
+  form.addEventListener('keydown', e => { if (e.key === 'Escape') hideForm(); });
+
   window.ShopScene.onChange(open => {
     inside.classList.toggle('open', open);
     inside.setAttribute('aria-hidden', open ? 'false' : 'true');
@@ -1041,7 +1087,7 @@ function renderShop() {
     scene.setAttribute('aria-expanded', open ? 'true' : 'false');
     btn.textContent = open ? 'Ressortir' : 'Entrer dans la boutique';
     btn.classList.toggle('btn-ghost', open); btn.classList.toggle('btn-accent', !open);
-    if (open) setTimeout(() => inside.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), 650);
+    if (open) { showWelcome(); setTimeout(() => inside.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), 650); }
   });
   if ('inert' in inside) inside.inert = true;
   btn.addEventListener('click', () => window.ShopScene.toggle());
@@ -1178,7 +1224,7 @@ function showCheckoutForm(r, box) {
     <form class="res-checkout" id="res-checkout" novalidate>
       <p class="res-checkout-title">Paiement sécurisé — ${escapeHtml(formatPrice(r))}</p>
       ${r.commandsCount ? `<p class="form-note">🔒 Inclut ${r.commandsCount} commande${r.commandsCount > 1 ? 's' : ''} à copier, débloquée${r.commandsCount > 1 ? 's' : ''} après paiement.</p>` : ''}
-      <div class="field"><label for="co-name">Nom complet</label><input id="co-name" type="text" autocomplete="name" maxlength="100" required></div>
+      <div class="field"><label for="co-name">Nom complet</label><input id="co-name" type="text" autocomplete="name" maxlength="100" required value="${escapeHtml(sessionVisitor ? sessionVisitor.firstName + ' ' + sessionVisitor.lastName : '')}"></div>
       <div class="field"><label for="co-email">Email (tu y recevras ton accès)</label><input id="co-email" type="email" autocomplete="email" maxlength="200" required></div>
       <p class="form-error hidden" id="co-error"></p>
       <button class="btn btn-accent" type="submit" id="co-submit" style="width:100%;">${escapeHtml(label)}</button>
@@ -1222,7 +1268,7 @@ function showTipForm(r, box) {
         ${presets.map(([v, l]) => `<button type="button" class="tip-btn" data-tip="${v}" aria-pressed="false"${!tipsOn && v > 0 ? ' disabled' : ''}>${escapeHtml(l)}</button>`).join('')}
       </div>
       <div class="field"><label for="co-amount">Montant libre (${escapeHtml(cur)})</label><input id="co-amount" type="number" min="0" step="1" inputmode="numeric" placeholder="ex : 1500"${tipsOn ? '' : ' disabled'}></div>
-      <div class="field"><label for="co-name">Nom complet</label><input id="co-name" type="text" autocomplete="name" maxlength="100" required></div>
+      <div class="field"><label for="co-name">Nom complet</label><input id="co-name" type="text" autocomplete="name" maxlength="100" required value="${escapeHtml(sessionVisitor ? sessionVisitor.firstName + ' ' + sessionVisitor.lastName : '')}"></div>
       <div class="field"><label for="co-email">Email (tu y recevras le PDF)</label><input id="co-email" type="email" autocomplete="email" maxlength="200" required></div>
       <p class="form-error hidden" id="co-error"></p>
       <button class="btn btn-accent" type="submit" id="co-submit" style="width:100%;"></button>
@@ -1428,7 +1474,26 @@ document.getElementById('pay-save').addEventListener('click', async () => {
 });
 
 /* ---------- Admin : commandes ---------- */
+async function loadVisitors() {
+  const box = document.getElementById('admin-visitors-list');
+  if (!box) return;
+  try {
+    const d = await api('/visitors');
+    document.getElementById('visitors-count').textContent = d.total;
+    box.innerHTML = d.visitors.length ? d.visitors.map(v => `
+      <div class="admin-list-item">
+        <div class="admin-avatar">${escapeHtml((v.first_name || '?').charAt(0))}</div>
+        <div class="info"><strong>${escapeHtml(v.first_name)} ${escapeHtml(v.last_name)}</strong><span>${new Date(v.created_at).toLocaleString('fr-FR')}</span></div>
+        <button type="button" class="link-btn danger" data-del-visitor="${v.id}" aria-label="Supprimer">×</button>
+      </div>`).join('') : '<p class="empty-state">Personne ne s’est encore inscrit.</p>';
+    box.querySelectorAll('[data-del-visitor]').forEach(b => b.addEventListener('click', async () => {
+      try { await api('/visitors/' + b.dataset.delVisitor, { method: 'DELETE' }); loadVisitors(); } catch (e) { toast(e.message); }
+    }));
+  } catch (e) { box.innerHTML = `<p class="empty-state">${escapeHtml(e.message)}</p>`; }
+}
+
 async function loadOrders() {
+  loadVisitors();
   const list = document.getElementById('admin-orders-list');
   try {
     const rows = await api('/orders');

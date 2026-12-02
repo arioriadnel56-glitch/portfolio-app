@@ -135,8 +135,22 @@
       <button type="button" class="btn btn-accent" id="shop-enter">Entrer dans la boutique</button>
       <p class="shop-enter-hint"><span class="hint-hover">Survole la boutique, puis clique sur la porte</span><span class="hint-touch">Touche la boutique, puis la porte</span></p>
     </div>
+    <form class="shop-register hidden" id="shop-register" novalidate aria-labelledby="shop-reg-title">
+      <h3 id="shop-reg-title">Bienvenue ! Présente-toi avant d'entrer</h3>
+      <p class="shop-reg-lead">Donne ton prénom et ton nom pour accéder aux rayons. Ça ne prend que quelques secondes.</p>
+      <div class="shop-reg-fields">
+        <div class="field"><label for="reg-first">Prénom</label><input id="reg-first" type="text" autocomplete="given-name" maxlength="60" required></div>
+        <div class="field"><label for="reg-last">Nom</label><input id="reg-last" type="text" autocomplete="family-name" maxlength="60" required></div>
+      </div>
+      <p class="form-error hidden" id="reg-error" role="alert"></p>
+      <div class="shop-reg-actions">
+        <button class="btn btn-accent" type="submit" id="reg-submit">Entrer dans la boutique</button>
+        <button class="btn btn-ghost" type="button" id="reg-cancel">Annuler</button>
+      </div>
+    </form>
     <div class="shop-inside" id="shop-inside" aria-hidden="true">
       <div class="shop-inside-clip">
+        <p class="shop-welcome" id="shop-welcome"></p>
         <div class="shop-bar">
           <label class="shop-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
             <span class="sr-only">Rechercher une ressource</span>
@@ -519,6 +533,7 @@
 
     <div class="admin-section" id="tab-commandes-admin">
       <div class="ov-grid" id="orders-summary"></div>
+      <div class="admin-card"><h4>Visiteurs inscrits <span class="order-badge" id="visitors-count"></span></h4><p class="admin-hint">Les personnes qui se sont présentées (prénom + nom) pour entrer dans la boutique.</p><div id="admin-visitors-list"></div></div>
       <div class="admin-card"><h4>Commandes</h4><p class="admin-hint">Paiements reçus via SasPay. Une commande « En attente » devient « Payée » dès que SasPay confirme.</p><div id="admin-orders-list"><p class="empty-state">Chargement…</p></div></div>
     </div>
 

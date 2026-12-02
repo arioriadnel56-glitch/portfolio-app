@@ -164,3 +164,11 @@ ALTER TABLE resource_files ALTER COLUMN data DROP NOT NULL;
 
 -- Commandes copiables (visibles par l'acheteur uniquement après paiement)
 ALTER TABLE resources ADD COLUMN IF NOT EXISTS commands JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+-- Visiteurs inscrits à l'entrée de la boutique (prénom + nom)
+CREATE TABLE IF NOT EXISTS visitors (
+  id SERIAL PRIMARY KEY,
+  first_name TEXT NOT NULL,
+  last_name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
