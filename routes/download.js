@@ -30,7 +30,7 @@ router.get('/:token', async (req, res) => {
       fid !== undefined ? [order.resource_id, fid] : [order.resource_id]);
 
     // Plusieurs fichiers sans choix précis : on renvoie vers la page d'accès (liste des fichiers).
-    if (files.rowCount > 1 && fid === undefined) return res.redirect(302, `/?commande=${token}`);
+    if (files.rowCount > 1 && fid === undefined) return res.redirect(302, `/boutique?commande=${token}`);
 
     if (files.rowCount === 1) return sendStoredFile(res, files.rows[0]);
 

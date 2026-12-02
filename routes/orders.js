@@ -60,7 +60,7 @@ async function reconcileOrder(order, baseUrl, awaitMail = false) {
 // E-mail de livraison (lien de téléchargement direct + page d'accès). Renvoie true si l'e-mail est parti.
 // Gratuit (montant 0) : le propriétaire n'est pas notifié — la commande reste visible dans l'admin.
 async function notifyPaid(order, baseUrl) {
-  const access = `${baseUrl}/?commande=${order.token}`;
+  const access = `${baseUrl}/boutique?commande=${order.token}`;
   const download = `${baseUrl}/api/download/${order.token}`;
   const paid = order.amount > 0;
   const ref = `CMD-${String(order.id).padStart(5, '0')}`;
@@ -171,7 +171,7 @@ router.post('/', async (req, res) => {
         amount, currency: resource.currency,
         description: (resource.pricing_type === 'FREE_WITH_TIP' ? 'Pourboire — ' + resource.title : resource.title).slice(0, 200),
         customerEmail: email, customerName: name || email.split('@')[0], customerPhone: phone,
-        returnUrl: `${base}/?commande=${token}`,
+        returnUrl: `${base}/boutique?commande=${token}`,
         metadata: { order_id: String(ins.rows[0].id), resource_id: String(resource.id) }
       });
     } catch (e) {

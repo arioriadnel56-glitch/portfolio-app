@@ -143,6 +143,21 @@ if (ADMIN_ACCESS_PATH) {
   });
 }
 
+// Tunnel « boutique seule » : /boutique n'affiche que la boutique (projets, services, avis… masqués),
+// pour partager un lien à certaines personnes sans leur présenter tes réalisations. Le HTML est
+// modifié côté serveur (classe shop-only) pour éviter tout flash du site complet.
+let shopHtml = null;
+app.get(['/boutique', '/boutique/'], (req, res, next) => {
+  try {
+    if (!shopHtml) {
+      shopHtml = require('fs').readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')
+        .replace('<html lang="fr">', '<html lang="fr" class="shop-only">')
+        .replace('<head>', '<head>\n<meta name="robots" content="noindex, nofollow">')
+        .replace(/<title>[^<]*<\/title>/, '<title>Boutique — ARIORI Adnel</title>');
+    }
+    res.set('Cache-Control', 'no-cache').type('html').send(shopHtml);
+  } catch (e) { next(e); }
+});
 // Cache navigateur : les icônes (rarement modifiées) sont gardées 7 jours.
 // HTML / CSS / JS / manifest / service worker sont revalidés à chaque visite
 // (ETag : réponse 304 quasi instantanée si rien n'a changé), sinon une mise à

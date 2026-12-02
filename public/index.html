@@ -128,16 +128,26 @@
   <div class="wrap">
     <p class="eyebrow reveal">Boutique</p>
     <h2 class="section-title reveal">Skins, ressources & compétences</h2>
-    <p class="section-lead reveal">Des skins et templates prêts à l'emploi, des ressources et les compétences que je peux mettre à ton service. Cherche, filtre, puis commande directement.</p>
-    <div class="shop-bar reveal">
-      <label class="shop-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <span class="sr-only">Rechercher une ressource</span>
-        <input type="search" id="shop-search" placeholder="Quelle ressource cherches-tu ?" autocomplete="off">
-      </label>
-      <div class="filter-tabs" id="shop-filters"></div>
+    <p class="section-lead reveal">Pousse la porte : tous mes produits sont rangés par rayons. Cherche, filtre, puis commande directement.</p>
+    <div class="shop-scene" id="shop-scene" tabindex="0" role="button" aria-expanded="false" aria-controls="shop-inside"
+         aria-label="Boutique en isométrie : clique sur la porte pour entrer et voir tous les produits"></div>
+    <div class="shop-enter">
+      <button type="button" class="btn btn-accent" id="shop-enter">Entrer dans la boutique</button>
+      <p class="shop-enter-hint"><span class="hint-hover">Survole la boutique, puis clique sur la porte</span><span class="hint-touch">Touche la boutique, puis la porte</span></p>
     </div>
-    <div class="shop-grid" id="shop-grid"></div>
-    <p class="empty-state hidden" id="shop-empty">Aucune ressource ne correspond à ta recherche.</p>
+    <div class="shop-inside" id="shop-inside" aria-hidden="true">
+      <div class="shop-inside-clip">
+        <div class="shop-bar">
+          <label class="shop-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <span class="sr-only">Rechercher une ressource</span>
+            <input type="search" id="shop-search" placeholder="Quelle ressource cherches-tu ?" autocomplete="off">
+          </label>
+          <div class="filter-tabs" id="shop-filters"></div>
+        </div>
+        <div class="shop-shelves" id="shop-grid"></div>
+        <p class="empty-state hidden" id="shop-empty">Aucune ressource ne correspond à ta recherche.</p>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -626,6 +636,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="/shop-scene.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

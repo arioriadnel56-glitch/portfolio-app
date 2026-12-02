@@ -1,3 +1,14 @@
+// Tunnel « boutique seule » : /boutique ou /?boutique (repli si le serveur ne gère pas /boutique).
+(function () {
+  try {
+    const u = new URL(window.location.href);
+    if (u.pathname.replace(/\/+$/, '') === '/boutique' || u.searchParams.has('boutique')) {
+      document.documentElement.classList.add('shop-only');
+      if (!document.querySelector('meta[name="robots"]')) { const m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex, nofollow'; document.head.appendChild(m); }
+    }
+  } catch (e) { /* ignore */ }
+})();
+
 document.getElementById('year').textContent = new Date().getFullYear();
 
 /* ---------- Thème clair / sombre ---------- */
@@ -982,12 +993,12 @@ function renderShop() {
 
   const grid = document.getElementById('shop-grid');
   document.getElementById('shop-empty').classList.toggle('hidden', list.length > 0);
-  grid.innerHTML = list.map(r => {
+  const card = (r, i) => {
     const price = formatPrice(r);
     const cover = r.images && r.images[0];
     const tags = (r.tags || '').split(',').map(t => t.trim()).filter(Boolean).slice(0, 3);
     return `
-    <article class="shop-card reveal" data-res="${r.id}" tabindex="0" role="button" aria-label="Voir ${escapeHtml(r.title)}">
+    <article class="shop-card" style="--i:${i}" data-res="${r.id}" tabindex="0" role="button" aria-label="Voir ${escapeHtml(r.title)}">
       <div class="shop-cover">
         ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">` : `<span class="shop-cover-ph">${escapeHtml((r.title || '?').charAt(0))}</span>`}
         ${r.featured ? '<span class="shop-badge star">★ Populaire</span>' : ''}
@@ -1002,14 +1013,39 @@ function renderShop() {
         <span class="shop-more">${price && r.price > 0 ? 'Voir et commander' : 'Voir les détails'} →</span>
       </div>
     </article>`;
-  }).join('');
+  };
+  // Rangement par rayons : un rayon par catégorie (sans catégorie → « Divers »), dans l'ordre d'apparition.
+  const shelves = new Map();
+  list.forEach(r => { const k = r.category || 'Divers'; if (!shelves.has(k)) shelves.set(k, []); shelves.get(k).push(r); });
+  let idx = 0;
+  grid.innerHTML = Array.from(shelves, ([name, items]) => `
+    <section class="rayon" aria-label="Rayon ${escapeHtml(name)}">
+      <header class="rayon-head"><h3>${escapeHtml(name)}</h3><span>${items.length} produit${items.length > 1 ? 's' : ''}</span></header>
+      <div class="rayon-row">${items.map(r => card(r, idx++)).join('')}</div>
+      <div class="rayon-board" aria-hidden="true"></div>
+    </section>`).join('');
   grid.querySelectorAll('[data-res]').forEach(card => {
     const open = () => openResource(parseInt(card.dataset.res, 10));
     card.addEventListener('click', open);
     card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   });
-  observeReveals(grid);
 }
+// Porte de la boutique : ouvre / ferme les rayons.
+(function () {
+  const scene = document.getElementById('shop-scene'), inside = document.getElementById('shop-inside'), btn = document.getElementById('shop-enter');
+  if (!window.ShopScene || !scene || !inside || !btn) { if (inside) { inside.classList.add('open'); inside.removeAttribute('aria-hidden'); } return; }
+  window.ShopScene.onChange(open => {
+    inside.classList.toggle('open', open);
+    inside.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if ('inert' in inside) inside.inert = !open;
+    scene.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.textContent = open ? 'Ressortir' : 'Entrer dans la boutique';
+    btn.classList.toggle('btn-ghost', open); btn.classList.toggle('btn-accent', !open);
+    if (open) setTimeout(() => inside.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), 650);
+  });
+  if ('inert' in inside) inside.inert = true;
+  btn.addEventListener('click', () => window.ShopScene.toggle());
+})();
 document.getElementById('shop-search').addEventListener('input', e => { shopQuery = e.target.value; renderShop(); });
 
 let resModalLastFocus = null;
@@ -1327,7 +1363,7 @@ async function openOrderView(token) {
       if (window.innerWidth <= 820) box.querySelector('.res-main').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }));
     document.getElementById('order-copy').addEventListener('click', async () => {
-      const url = window.location.origin + '/?commande=' + encodeURIComponent(token);
+      const url = window.location.origin + '/boutique?commande=' + encodeURIComponent(token);
       try { await navigator.clipboard.writeText(url); toast('Lien copié'); } catch (e) { toast(url); }
     });
   }
