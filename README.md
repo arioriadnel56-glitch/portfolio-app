@@ -55,6 +55,18 @@ et sont visibles par tous les visiteurs, contrairement à une version purement
 côté navigateur.
 
 
+## Bons plans (onglet admin « Bons plans »)
+
+- Pour partager des formations, offres ou outils : **titre, résumé, infos détaillées** (« Plus d'infos »),
+  **prix** (nombre entier + devise, avec une précision optionnelle : « paiement en 2 fois »…), **lien** vers
+  l'offre avec le texte du bouton de ton choix, et jusqu'à 10 **vidéos explicatives**.
+- **Gratuit** : coche « C'est gratuit » → le badge vert « Gratuit » s'affiche à la place du prix.
+  Prix laissé vide = aucun prix affiché.
+- Vidéos : lien YouTube / Vimeo / `.mp4`, ou **Envoyer une vidéo** (Cloudinary, comme pour les compétences).
+- Décoche « Publié » pour garder un brouillon visible seulement par toi. Réordonne avec ↑ ↓.
+- La section « Bons plans » (et son lien dans le menu) n'apparaît sur le site que s'il y a au moins un bon plan publié.
+- Au démarrage, la table `deals` est créée automatiquement (aucune migration manuelle).
+
 ## Compétences (onglet admin « Compétences »)
 
 - Ajoute, modifie, supprime et réordonne (↑ ↓) les compétences affichées dans « Mes compétences ».

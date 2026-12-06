@@ -962,6 +962,7 @@ function hidePreloader() {
    ========================================================================== */
 let resources = [];
 let skills = [];
+let deals = [];
 let shopState = null; // { open, unlocked } — bibliothèque fermée sans code = rien n'est affiché
 let shopQuery = '';
 
@@ -1936,16 +1937,18 @@ function renderAdminResources() {
 
 async function init() {
   try {
-    const [settingsData, projectsData, reviewsData, futureData, resourcesData, skillsData, shopData] = await Promise.all([
+    const [settingsData, projectsData, reviewsData, futureData, resourcesData, skillsData, shopData, dealsData] = await Promise.all([
       api('/settings'),
       api('/projects'),
       api('/reviews'),
       api('/future-projects'),
       api('/resources').catch(() => []),
       api('/skills').catch(() => []),
-      api('/shop-access').catch(() => null)
+      api('/shop-access').catch(() => null),
+      api('/deals').catch(() => [])
     ]);
     skills = skillsData || [];
+    deals = dealsData || [];
     shopState = shopData;
     siteContent = settingsData || {};
     projects = projectsData || [];
@@ -1964,6 +1967,8 @@ async function init() {
   renderShop();
   renderSkills();
   renderAdminSkills();
+  renderDeals();
+  renderAdminDeals();
   renderAdminResources();
   renderResGallery();
   renderResVideos();
@@ -2125,6 +2130,7 @@ async function tryLogin() {
 document.getElementById('exit-admin').addEventListener('click', async () => {
   try { await api('/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
   window.__adminLoggedOut = true;
+  refreshDeals(); // les bons plans non publiés disparaissent
   refreshShop(); // bibliothèque fermée : les produits disparaissent dès la déconnexion
   document.getElementById('admin-panel').classList.add('hidden');
   document.getElementById('admin-return').classList.add('hidden');
@@ -2142,6 +2148,7 @@ const ADMIN_TABS = {
   'commandes-admin': ['Commandes', 'Les achats réglés via SasPay.'],
   'paiement-admin': ['Paiement', 'Clés et réglages de ton agrégateur de paiement.'],
   'future-admin': ['Projets à venir', 'Aperçus, likes et sondages pour tes visiteurs.'],
+  'deals-admin': ['Bons plans', 'Formations et offres : infos, lien, prix ou gratuit, vidéos explicatives.'],
   'avis-admin': ['Avis', 'Modère les avis laissés sur le site.'],
   'stats': ['Statistiques', 'Qui visite ton portfolio, et d’où ils viennent.'],
   'securite': ['Sécurité', 'Mot de passe et connexion par Face ID / empreinte.']
@@ -2203,6 +2210,7 @@ async function loadOverviewStats() {
       wasAuthed = true; setAdminTab('apercu');
       // L'admin connecté reçoit les liens des leçons verrouillées : on recharge la bibliothèque.
       refreshShop().then(renderAdminResources);
+      refreshDeals(); // l'admin voit aussi les bons plans non publiés
     }
     document.body.style.overflow = open ? 'hidden' : (mobileMenu.classList.contains('open') ? 'hidden' : '');
     back.classList.toggle('hidden', open || !wasAuthed || window.__adminLoggedOut === true);
@@ -2919,8 +2927,8 @@ skEl('sk-add-link').addEventListener('click', () => {
 });
 
 // Envoi direct navigateur → Cloudinary (découpé en morceaux de 20 Mo au-delà, chacun réessayé 3 fois).
-async function uploadSkillVideo(f, onPercent) {
-  const s = await api('/skills/videos/sign', { method: 'POST', body: JSON.stringify({ name: f.name, size: f.size }) });
+async function uploadSkillVideo(f, onPercent, signPath = '/skills/videos/sign') {
+  const s = await api(signPath, { method: 'POST', body: JSON.stringify({ name: f.name, size: f.size }) });
   const uploadId = Date.now().toString(36) + Math.random().toString(36).slice(2);
   let last = null;
   for (let start = 0; start < f.size; start += UPLOAD_CHUNK) {
@@ -3155,3 +3163,228 @@ skEl('shop-revoke').addEventListener('click', async () => {
     }).observe(codeErr, { attributes: true, attributeFilter: ['class'] });
   }
 })();
+
+
+/* ---------- Bons plans (section publique) ---------- */
+function dealPriceHtml(d) {
+  if (d.price === 0) return d.priceNote ? `<div class="deal-price"><small>${escapeHtml(d.priceNote)}</small></div>` : '';
+  if (d.price === null || d.price === undefined) return d.priceNote ? `<div class="deal-price"><small>${escapeHtml(d.priceNote)}</small></div>` : '';
+  return `<div class="deal-price"><b>${escapeHtml(new Intl.NumberFormat('fr-FR').format(d.price) + ' ' + (d.currency || 'FCFA'))}</b>${d.priceNote ? `<small>${escapeHtml(d.priceNote)}</small>` : ''}</div>`;
+}
+
+function renderDeals() {
+  const list = document.getElementById('deals-list');
+  if (!list) return;
+  const shown = deals.filter(d => d.published);
+  setCount('deals', shown.length);
+  ['bons-plans', 'nav-deals', 'm-deals'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', !shown.length); });
+  list.innerHTML = shown.map(d => {
+    const vids = d.videos || [];
+    const media = vids.length ? `
+      <button type="button" class="skill-video" data-deal-video="${d.id}" data-i="0" aria-label="Voir la vidéo : ${escapeHtml(vids[0].title || d.title)}">
+        ${skillVideoThumb(vids[0])}
+        <span class="skill-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+        ${vids.length > 1 ? `<span class="skill-video-count">${vids.length} vidéos</span>` : ''}
+      </button>
+      ${vids.length > 1 ? `<div class="skill-video-more">${vids.slice(1).map((v, i) => `<button type="button" class="skill-chip" data-deal-video="${d.id}" data-i="${i + 1}">▶ ${escapeHtml(v.title || 'Vidéo ' + (i + 2))}</button>`).join('')}</div>` : ''}` : '';
+    const isFree = d.price === 0;
+    return `
+    <article class="deal-card reveal">
+      ${media}
+      <div class="deal-top">${d.category ? `<span class="tag">${escapeHtml(d.category)}</span>` : '<span></span>'}${isFree ? '<span class="deal-badge-free">Gratuit</span>' : ''}</div>
+      <h4>${escapeHtml(d.title)}</h4>
+      ${d.description ? `<p>${escapeHtml(d.description)}</p>` : ''}
+      ${d.details ? `<details class="deal-more"><summary>Plus d’infos</summary><div>${escapeHtml(d.details)}</div></details>` : ''}
+      ${dealPriceHtml(d)}
+      ${d.linkUrl ? `<a class="btn btn-accent btn-small deal-cta" href="${escapeHtml(d.linkUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(d.linkLabel || (isFree ? 'Y accéder gratuitement' : 'Voir l’offre'))} →</a>` : ''}
+    </article>`;
+  }).join('');
+  list.querySelectorAll('[data-deal-video]').forEach(b => b.addEventListener('click', () => {
+    const d = deals.find(x => x.id === parseInt(b.dataset.dealVideo, 10));
+    if (d) openMediaLightbox(d.videos.map(v => ({ type: 'video', src: v.url })), parseInt(b.dataset.i, 10));
+  }));
+  list.querySelectorAll('.skill-video video').forEach(vid => {
+    const btn = vid.closest('.skill-video');
+    btn.addEventListener('mouseenter', () => { vid.play().catch(() => {}); });
+    btn.addEventListener('mouseleave', () => { vid.pause(); });
+  });
+  observeReveals(list);
+}
+
+async function refreshDeals() {
+  try { deals = (await api('/deals')) || []; } catch (e) { /* on garde la liste actuelle */ }
+  renderDeals(); renderAdminDeals();
+}
+
+/* ---------- Admin : bons plans ---------- */
+let editingDealId = null;
+let dlVideos = [];
+const MAX_DEAL_VIDEOS = 10;
+
+function renderDlVideos() {
+  const box = skEl('dl-videos-list');
+  box.innerHTML = dlVideos.length ? dlVideos.map((v, i) => `
+    <div class="lesson-edit" data-i="${i}">
+      <span class="lesson-n">${String(i + 1).padStart(2, '0')}</span>
+      <div class="lesson-fields">
+        <input data-f="title" value="${escapeHtml(v.title)}" placeholder="Titre de la vidéo (ex: Présentation de la formation)" maxlength="200" aria-label="Titre de la vidéo ${i + 1}">
+        ${v.publicId
+          ? `<span class="sk-uploaded">✓ Fichier envoyé · <a href="${escapeHtml(v.url)}" target="_blank" rel="noopener">voir</a></span>`
+          : `<input data-f="url" value="${escapeHtml(v.url)}" placeholder="https://youtu.be/… ou https://…/video.mp4" aria-label="Lien de la vidéo ${i + 1}">`}
+      </div>
+      <div class="lesson-tools">
+        <button type="button" class="link-btn" data-move="-1" aria-label="Monter" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="link-btn" data-move="1" aria-label="Descendre" ${i === dlVideos.length - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" class="link-btn danger" data-rm aria-label="Retirer">×</button>
+      </div>
+    </div>`).join('') : '<p class="admin-hint">Aucune vidéo pour ce bon plan.</p>';
+  box.querySelectorAll('.lesson-edit').forEach(row => {
+    const i = parseInt(row.dataset.i, 10);
+    row.querySelectorAll('[data-f]').forEach(inp => inp.addEventListener('input', () => { dlVideos[i][inp.dataset.f] = inp.value; }));
+    row.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => {
+      const j = i + parseInt(b.dataset.move, 10);
+      if (j < 0 || j >= dlVideos.length) return;
+      [dlVideos[i], dlVideos[j]] = [dlVideos[j], dlVideos[i]];
+      renderDlVideos();
+    }));
+    row.querySelector('[data-rm]').addEventListener('click', () => { dlVideos.splice(i, 1); renderDlVideos(); });
+  });
+}
+
+function syncDlFree() {
+  const free = skEl('dl-free').checked;
+  skEl('dl-price').disabled = free;
+  if (free) skEl('dl-price').value = '';
+}
+skEl('dl-free').addEventListener('change', syncDlFree);
+
+function resetDealForm() {
+  editingDealId = null; dlVideos = [];
+  ['dl-title', 'dl-category', 'dl-desc', 'dl-details', 'dl-price', 'dl-pricenote', 'dl-link', 'dl-linklabel'].forEach(id => { skEl(id).value = ''; });
+  skEl('dl-currency').value = 'FCFA';
+  skEl('dl-free').checked = false; skEl('dl-published').checked = true; syncDlFree();
+  skEl('dl-form-heading').textContent = 'Ajouter un bon plan';
+  skEl('dl-save').textContent = 'Ajouter le bon plan';
+  skEl('dl-cancel').classList.add('hidden');
+  skEl('dl-error').classList.add('hidden');
+  renderDlVideos();
+}
+
+function renderAdminDeals() {
+  const list = skEl('admin-deals-list');
+  if (!list) return;
+  if (!deals.length) { list.innerHTML = '<p class="empty-state">Aucun bon plan pour l’instant.</p>'; return; }
+  list.innerHTML = deals.map((d, i) => {
+    const price = d.price === 0 ? 'Gratuit' : (d.price == null ? 'Prix non précisé' : new Intl.NumberFormat('fr-FR').format(d.price) + ' ' + d.currency);
+    const nv = (d.videos || []).length;
+    return `
+    <div class="admin-list-item">
+      <div class="admin-thumb ph">${nv ? '▶' : escapeHtml((d.title || '?').charAt(0))}</div>
+      <div class="info"><strong>${escapeHtml(d.title)}${d.published ? '' : ' (brouillon)'}</strong><span>${escapeHtml(price)} · ${nv} vidéo${nv > 1 ? 's' : ''}${d.linkUrl ? ' · lien ✓' : ''}</span></div>
+      <div class="admin-actions-inline">
+        <button class="link-btn" data-dl-move="-1" data-i="${i}" aria-label="Monter" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="link-btn" data-dl-move="1" data-i="${i}" aria-label="Descendre" ${i === deals.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="link-btn" data-dl-edit="${d.id}">Modifier</button>
+        <button class="link-btn danger" data-dl-del="${d.id}">Supprimer</button>
+      </div>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('[data-dl-move]').forEach(b => b.addEventListener('click', async () => {
+    const i = parseInt(b.dataset.i, 10), j = i + parseInt(b.dataset.dlMove, 10);
+    if (j < 0 || j >= deals.length) return;
+    [deals[i], deals[j]] = [deals[j], deals[i]];
+    renderAdminDeals(); renderDeals();
+    try { await api('/deals/order', { method: 'PUT', body: JSON.stringify({ ids: deals.map(x => x.id) }) }); }
+    catch (e) { toast(e.message); }
+  }));
+  list.querySelectorAll('[data-dl-edit]').forEach(b => b.addEventListener('click', () => {
+    const d = deals.find(x => x.id === parseInt(b.dataset.dlEdit, 10));
+    if (!d) return;
+    editingDealId = d.id;
+    dlVideos = (d.videos || []).map(v => ({ ...v }));
+    skEl('dl-title').value = d.title; skEl('dl-category').value = d.category; skEl('dl-desc').value = d.description;
+    skEl('dl-details').value = d.details; skEl('dl-currency').value = d.currency || 'FCFA';
+    skEl('dl-free').checked = d.price === 0;
+    skEl('dl-price').value = d.price && d.price > 0 ? d.price : '';
+    skEl('dl-pricenote').value = d.priceNote; skEl('dl-link').value = d.linkUrl; skEl('dl-linklabel').value = d.linkLabel;
+    skEl('dl-published').checked = d.published; syncDlFree();
+    skEl('dl-form-heading').textContent = 'Modifier le bon plan';
+    skEl('dl-save').textContent = 'Enregistrer les modifications';
+    skEl('dl-cancel').classList.remove('hidden');
+    renderDlVideos();
+    skEl('dl-form-heading').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+  list.querySelectorAll('[data-dl-del]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Supprimer ce bon plan et ses vidéos ?')) return;
+    try {
+      await api('/deals/' + b.dataset.dlDel, { method: 'DELETE' });
+      deals = deals.filter(x => x.id !== parseInt(b.dataset.dlDel, 10));
+      if (editingDealId === parseInt(b.dataset.dlDel, 10)) resetDealForm();
+      renderDeals(); renderAdminDeals(); toast('Bon plan supprimé');
+    } catch (e) { toast(e.message); }
+  }));
+}
+
+skEl('dl-add-link').addEventListener('click', () => {
+  if (dlVideos.length >= MAX_DEAL_VIDEOS) { toast(`Maximum ${MAX_DEAL_VIDEOS} vidéos par bon plan.`); return; }
+  dlVideos.push({ title: '', url: '' });
+  renderDlVideos();
+  const urls = document.querySelectorAll('#dl-videos-list input[data-f="url"]');
+  if (urls.length) urls[urls.length - 1].focus();
+});
+skEl('dl-upload-btn').addEventListener('click', () => {
+  if (dlVideos.length >= MAX_DEAL_VIDEOS) { toast(`Maximum ${MAX_DEAL_VIDEOS} vidéos par bon plan.`); return; }
+  skEl('dl-video-input').click();
+});
+skEl('dl-video-input').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (!f.size) { toast('Ce fichier est vide.'); return; }
+  const btn = skEl('dl-upload-btn'), save = skEl('dl-save');
+  btn.disabled = true; save.disabled = true;
+  try {
+    const out = await uploadSkillVideo(f, (p) => { btn.textContent = `Envoi… ${p} %`; }, '/deals/videos/sign');
+    dlVideos.push({ title: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 200), url: out.url, publicId: out.publicId });
+    renderDlVideos();
+    toast('Vidéo envoyée. Pense à enregistrer le bon plan.');
+  } catch (err) { toast(err.message); }
+  finally { btn.disabled = false; save.disabled = false; btn.textContent = '⇪ Envoyer une vidéo'; }
+});
+
+skEl('dl-cancel').addEventListener('click', resetDealForm);
+skEl('dl-save').addEventListener('click', async () => {
+  const err = skEl('dl-error'), btn = skEl('dl-save');
+  err.classList.add('hidden');
+  const free = skEl('dl-free').checked;
+  const payload = {
+    title: skEl('dl-title').value.trim(),
+    category: skEl('dl-category').value.trim(),
+    description: skEl('dl-desc').value.trim(),
+    details: skEl('dl-details').value.trim(),
+    price: free ? 0 : (skEl('dl-price').value.trim() === '' ? null : Number(skEl('dl-price').value)),
+    currency: skEl('dl-currency').value.trim() || 'FCFA',
+    priceNote: skEl('dl-pricenote').value.trim(),
+    linkUrl: skEl('dl-link').value.trim(),
+    linkLabel: skEl('dl-linklabel').value.trim(),
+    published: skEl('dl-published').checked,
+    videos: dlVideos.map(v => ({ title: (v.title || '').trim(), url: (v.url || '').trim(), ...(v.publicId ? { publicId: v.publicId } : {}) })).filter(v => v.url)
+  };
+  const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); };
+  if (!payload.title) { skEl('dl-title').focus(); return fail('Donne un titre au bon plan.'); }
+  if (payload.price !== null && (!Number.isInteger(payload.price) || payload.price < 0)) return fail('Le prix doit être un nombre entier (ou coche « gratuit »).');
+  if (payload.linkUrl && !/^https?:\/\//i.test(payload.linkUrl)) return fail('Le lien doit commencer par https://');
+  if (payload.videos.some(v => !/^https?:\/\//i.test(v.url))) return fail('Chaque lien vidéo doit commencer par https://');
+  btn.disabled = true;
+  try {
+    const saved = editingDealId
+      ? await api('/deals/' + editingDealId, { method: 'PUT', body: JSON.stringify(payload) })
+      : await api('/deals', { method: 'POST', body: JSON.stringify(payload) });
+    const i = deals.findIndex(x => x.id === saved.id);
+    if (i >= 0) deals[i] = saved; else deals.push(saved);
+    toast(editingDealId ? 'Bon plan mis à jour' : 'Bon plan ajouté');
+    resetDealForm(); renderDeals(); renderAdminDeals();
+  } catch (e) { fail(e.message); }
+  finally { btn.disabled = false; }
+});
+renderDlVideos();

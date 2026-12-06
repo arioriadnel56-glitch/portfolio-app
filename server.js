@@ -127,6 +127,7 @@ const shopUnlockLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standa
 app.use('/api/shop-access/unlock', shopUnlockLimiter);
 app.use('/api/shop-access', require('./routes/shop-access'));
 app.use('/api/skills', require('./routes/skills'));
+app.use('/api/deals', require('./routes/deals'));
 app.use('/api/reviews', reviewsRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/track', trackRoutes);
