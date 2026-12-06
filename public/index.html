@@ -118,9 +118,33 @@
   <div class="wrap">
     <p class="eyebrow reveal">Portfolio</p>
     <h2 class="section-title reveal">Projets choisis</h2>
-    <p class="section-lead">Une sélection de projets réels, avec un focus sur l'implémentation frontend et l'expérience utilisateur.</p>
-    <div class="filter-tabs" id="filter-tabs"></div>
-    <div id="projects-list"><p class="loading-inline">Chargement des projets…</p></div>
+    <p class="section-lead">Tous mes projets sont dans cet ordinateur. Ouvre-le, présente-toi, et découvre mes réalisations : de vrais projets, avec un focus sur l'implémentation frontend et l'expérience utilisateur.</p>
+    <div class="laptop-scene" id="laptop-scene" tabindex="0" role="button" aria-expanded="false" aria-controls="projects-inside"
+         aria-label="Ordinateur portable en isométrie : clique dessus pour l'ouvrir et voir tous mes projets"></div>
+    <div class="shop-enter" id="laptop-enter-wrap">
+      <button type="button" class="btn btn-accent" id="laptop-enter">Ouvrir l'ordinateur</button>
+      <p class="shop-enter-hint"><span class="hint-hover">Survole l'ordinateur : l'écran s'ouvre. Clique pour voir mes projets</span><span class="hint-touch">Touche l'ordinateur, puis touche-le encore pour l'ouvrir</span></p>
+    </div>
+    <form class="shop-register hidden" id="laptop-register" novalidate aria-labelledby="laptop-reg-title">
+      <h3 id="laptop-reg-title">Bienvenue ! Présente-toi pour voir mes projets</h3>
+      <p class="shop-reg-lead">Donne ton prénom et ton nom pour ouvrir l'ordinateur. Ça ne prend que quelques secondes.</p>
+      <div class="shop-reg-fields">
+        <div class="field"><label for="lp-first">Prénom</label><input id="lp-first" type="text" autocomplete="given-name" maxlength="60" required></div>
+        <div class="field"><label for="lp-last">Nom</label><input id="lp-last" type="text" autocomplete="family-name" maxlength="60" required></div>
+      </div>
+      <p class="form-error hidden" id="lp-error" role="alert"></p>
+      <div class="shop-reg-actions">
+        <button class="btn btn-accent" type="submit" id="lp-submit">Ouvrir l'ordinateur</button>
+        <button class="btn btn-ghost" type="button" id="lp-cancel">Annuler</button>
+      </div>
+    </form>
+    <div class="shop-inside" id="projects-inside" aria-hidden="true">
+      <div class="shop-inside-clip">
+        <p class="shop-welcome" id="projects-welcome"></p>
+        <div class="filter-tabs" id="filter-tabs"></div>
+        <div id="projects-list"><p class="loading-inline">Chargement des projets…</p></div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -732,6 +756,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="/shop-scene.js"></script>
+<script src="/laptop-scene.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

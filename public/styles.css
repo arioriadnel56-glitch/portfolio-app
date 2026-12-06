@@ -971,6 +971,17 @@ html.shop-only #boutique { padding-top: 110px; min-height: 70vh; }
 @media (hover:none){.casier:hover{translate:none}}
 @media (prefers-reduced-motion:reduce){.casier,.bk,.casier-flat b,.casier-glow,.shop-wall::after{transition:none !important;animation:none !important;transform:none !important}.shop-inside.open .shop-wall:not(.ready) :is(.casier,.bk){animation:none !important}}
 
+/* ===== Ordinateur portable en isométrie (section Projets) ===== */
+.laptop-scene{width:min(100%,640px);margin:6px auto 0;outline:none;border-radius:14px;touch-action:manipulation;}
+.laptop-scene:focus-visible{outline:1px solid var(--muted);outline-offset:6px;}
+.laptop-scene svg{display:block;width:100%;height:auto;overflow:visible;fill:none;stroke:var(--ink);stroke-width:1;stroke-linecap:round;stroke-linejoin:round;}
+.laptop-scene svg :is(path,polygon,polyline,line,rect,ellipse,circle){vector-effect:non-scaling-stroke;}
+.laptop-scene .occ{fill:var(--bg);}
+.laptop-scene .screen{fill:color-mix(in srgb,var(--ink) 5%,var(--bg));}
+.laptop-scene .o1{stroke-opacity:.85}.laptop-scene .o2{stroke-opacity:.55}.laptop-scene .o3{stroke-opacity:.32}.laptop-scene .o4{stroke-opacity:.16}
+.laptop-scene .bloom{fill:var(--accent);stroke:none;opacity:0;filter:url(#lp-blur);}
+#projects-inside .shop-welcome:empty{display:none;}
+
 /* Inscription à l'entrée de la bibliothèque */
 .shop-register{max-width:520px;margin:18px auto 0;padding:26px;border:1px solid var(--ink);border-radius:18px;background:var(--surface);box-shadow:var(--shadow);opacity:0;transform:translateY(12px);transition:opacity .45s ease,transform .5s cubic-bezier(.2,.7,.2,1);}
 .shop-register.show{opacity:1;transform:none;}

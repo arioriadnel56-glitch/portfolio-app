@@ -1158,6 +1158,61 @@ let sessionVisitor = getVisitor(); // repli en mémoire si le stockage est bloqu
 let shopSearchTimer = null;
 document.getElementById('shop-search').addEventListener('input', e => { shopQuery = e.target.value; clearTimeout(shopSearchTimer); shopSearchTimer = setTimeout(applyShopSearch, 160); });
 
+// Ordinateur portable : clic → inscription (prénom + nom, partagée avec la bibliothèque) → l'écran s'ouvre sur tous les projets.
+(function () {
+  const scene = document.getElementById('laptop-scene'), inside = document.getElementById('projects-inside'), btn = document.getElementById('laptop-enter');
+  const form = document.getElementById('laptop-register'), welcome = document.getElementById('projects-welcome');
+  if (!window.LaptopScene || !scene || !inside || !btn || !form) { if (inside) { inside.classList.add('open'); inside.removeAttribute('aria-hidden'); } return; }
+  const err = document.getElementById('lp-error'), first = document.getElementById('lp-first'), last = document.getElementById('lp-last'), submit = document.getElementById('lp-submit');
+
+  function showWelcome() {
+    const v = sessionVisitor;
+    welcome.innerHTML = v ? `Bienvenue, <strong>${escapeHtml(v.firstName)}</strong> ! <button type="button" class="link-btn" id="lp-switch">Ce n’est pas toi ?</button>` : '';
+    const sw = document.getElementById('lp-switch');
+    if (sw) sw.addEventListener('click', () => { sessionVisitor = null; setVisitor(null); window.LaptopScene.close(); showForm(); });
+  }
+  function showForm() {
+    form.classList.remove('hidden'); err.classList.add('hidden');
+    requestAnimationFrame(() => form.classList.add('show'));
+    setTimeout(() => { first.focus(); form.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120);
+  }
+  function hideForm() { form.classList.remove('show'); form.classList.add('hidden'); }
+
+  // Garde : sans inscription, l'ordinateur ne s'ouvre pas et le formulaire apparaît.
+  window.LaptopScene.guard = () => { if (sessionVisitor) return true; showForm(); return false; };
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    err.classList.add('hidden');
+    const f = first.value.trim().replace(/\s+/g, ' '), l = last.value.trim().replace(/\s+/g, ' ');
+    const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); };
+    if (f.length < 2) { first.focus(); return fail('Indique ton prénom.'); }
+    if (l.length < 2) { last.focus(); return fail('Indique ton nom.'); }
+    submit.disabled = true; submit.textContent = 'Un instant…';
+    try {
+      const out = await api('/visitors', { method: 'POST', body: JSON.stringify({ firstName: f, lastName: l }) });
+      sessionVisitor = { id: out.id, firstName: out.firstName, lastName: out.lastName };
+      setVisitor(sessionVisitor);
+      hideForm(); showWelcome(); window.LaptopScene.open();
+    } catch (ex) { fail(ex.message); }
+    finally { submit.disabled = false; submit.textContent = 'Ouvrir l’ordinateur'; }
+  });
+  document.getElementById('lp-cancel').addEventListener('click', hideForm);
+  form.addEventListener('keydown', e => { if (e.key === 'Escape') hideForm(); });
+
+  window.LaptopScene.onChange(open => {
+    inside.classList.toggle('open', open);
+    inside.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if ('inert' in inside) inside.inert = !open;
+    scene.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.textContent = open ? 'Fermer l’ordinateur' : 'Ouvrir l’ordinateur';
+    btn.classList.toggle('btn-ghost', open); btn.classList.toggle('btn-accent', !open);
+    if (open) { showWelcome(); setTimeout(() => inside.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), 800); }
+  });
+  if ('inert' in inside) inside.inert = true;
+  btn.addEventListener('click', () => window.LaptopScene.toggle());
+})();
+
 let resModalLastFocus = null;
 function openResource(id) {
   const r = resources.find(x => x.id === id);
