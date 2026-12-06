@@ -22,7 +22,10 @@ function validateSettingsPayload(body) {
     youtube: trimTo(body.youtube, 500),
     instagram: trimTo(body.instagram, 500),
     tiktok: trimTo(body.tiktok, 500),
-    photo: typeof body.photo === 'string' ? body.photo : null
+    photo: typeof body.photo === 'string' ? body.photo : null,
+    // Photos propres à chaque emplacement (vides = la photo principale est utilisée).
+    photoAbout: typeof body.photoAbout === 'string' && body.photoAbout ? body.photoAbout : null,
+    photoCta: typeof body.photoCta === 'string' && body.photoCta ? body.photoCta : null
   };
 
   if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
@@ -31,7 +34,9 @@ function validateSettingsPayload(body) {
   for (const key of ['github', 'linkedin', 'youtube', 'instagram', 'tiktok']) {
     if (!isSafeUrl(data[key])) return { error: `Le lien ${key} doit commencer par http:// ou https://.` };
   }
-  if (!isValidImage(data.photo)) return { error: "Photo invalide ou trop volumineuse (2,5 Mo max)." };
+  for (const key of ['photo', 'photoAbout', 'photoCta']) {
+    if (!isValidImage(data[key])) return { error: "Photo invalide ou trop volumineuse (2,5 Mo max)." };
+  }
 
   return { value: data };
 }
@@ -52,6 +57,8 @@ router.put('/', requireAuth, async (req, res) => {
   if (error) return res.status(400).json({ error });
   try {
     value.photo = await cloud.persistImage(value.photo, 'profile');
+    value.photoAbout = await cloud.persistImage(value.photoAbout, 'profile');
+    value.photoCta = await cloud.persistImage(value.photoCta, 'profile');
     await pool.query('UPDATE settings SET data = $1 WHERE id = 1', [value]);
     res.json({ ok: true, data: value });
   } catch (e) {

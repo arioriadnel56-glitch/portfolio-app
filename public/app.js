@@ -255,12 +255,18 @@ function renderSiteContent() {
   optionalSocials.forEach(s => { if (siteContent[s.key]) footerLinks.push(`<a href="${escapeHtml(siteContent[s.key])}" target="_blank" rel="noopener">${s.short}</a>`); });
   footerRow.innerHTML = footerLinks.join('');
 
+  // Une photo par emplacement ; un emplacement vide reprend la photo principale.
   const photoSrc = siteContent.photo || '';
-  document.querySelectorAll('.profile-photo').forEach(img => { if (photoSrc) img.src = photoSrc; });
-  ['hero-photo-frame', 'about-photo-frame', 'cta-photo'].forEach(id => {
+  const slotPhoto = { 'hero-photo-frame': photoSrc, 'about-photo-frame': siteContent.photoAbout || photoSrc, 'cta-photo': siteContent.photoCta || photoSrc };
+  Object.entries(slotPhoto).forEach(([id, src]) => {
     const el = document.getElementById(id);
-    if (el) el.classList.toggle('no-photo', !photoSrc);
+    if (!el) return;
+    el.classList.toggle('no-photo', !src);
+    const img = el.querySelector('.profile-photo');
+    if (img && src && img.getAttribute('src') !== src) img.src = src;
   });
+  pendingPhotos = { photoAbout: siteContent.photoAbout || null, photoCta: siteContent.photoCta || null };
+  renderPhotoSlots();
   const tag = document.getElementById('photo-tag');
   tag.textContent = siteContent.location || '';
   tag.style.display = siteContent.location ? '' : 'none';
@@ -297,10 +303,11 @@ function renderHeroStats() {
 }
 
 function setCount(key, n) {
-  const a = document.getElementById('nav-count-' + key);
-  const b = document.getElementById('m-count-' + key);
-  if (a) a.textContent = `[${n}]`;
-  if (b) b.textContent = `[${n}]`;
+  [document.getElementById('nav-count-' + key), document.getElementById('m-count-' + key)].forEach(el => {
+    if (!el || el.textContent === `[${n}]`) return;
+    el.textContent = `[${n}]`;
+    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); // petit rebond quand le nombre change
+  });
 }
 
 function renderFilterTabs() {
@@ -2173,6 +2180,32 @@ async function loadStats() {
 }
 
 /* ---------- Settings (Paramètres) ---------- */
+// Photos secondaires en cours d'édition (null = reprend la photo principale).
+let pendingPhotos = { photoAbout: null, photoCta: null };
+function renderPhotoSlots() {
+  const main = uploadedPhoto || siteContent.photo || '';
+  [['photoAbout', 'about'], ['photoCta', 'cta']].forEach(([key, slug]) => {
+    const own = pendingPhotos[key];
+    const prev = document.getElementById(`pf-photo-${slug}-preview`);
+    if (own || main) prev.src = own || main; else prev.removeAttribute('src');
+    prev.classList.toggle('is-fallback', !own);
+    document.getElementById(`pf-photo-${slug}-state`).textContent = own ? 'Photo dédiée' : 'Utilise la photo principale';
+    document.getElementById(`pf-photo-${slug}-clear`).classList.toggle('hidden', !own);
+  });
+}
+[['photoAbout', 'about'], ['photoCta', 'cta']].forEach(([key, slug]) => {
+  document.getElementById(`pf-photo-${slug}-input`).addEventListener('change', async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      toast('Optimisation de la photo…');
+      pendingPhotos[key] = await compressImage(file, 1000, 0.85);
+      renderPhotoSlots();
+    } catch (err) { toast(err.message); }
+  });
+  document.getElementById(`pf-photo-${slug}-clear`).addEventListener('click', () => { pendingPhotos[key] = null; renderPhotoSlots(); });
+});
 document.getElementById('pf-photo-input').addEventListener('change', async e => {
   const file = e.target.files[0];
   if (!file) return;
@@ -2180,6 +2213,7 @@ document.getElementById('pf-photo-input').addEventListener('change', async e => 
     toast('Optimisation de la photo…');
     uploadedPhoto = await compressImage(file, 1000, 0.85);
     document.getElementById('avatar-preview').src = uploadedPhoto;
+    renderPhotoSlots();
   } catch (err) {
     toast(err.message);
   }
@@ -2201,7 +2235,9 @@ document.getElementById('save-settings').addEventListener('click', async () => {
     youtube: document.getElementById('pf-youtube').value.trim(),
     instagram: document.getElementById('pf-instagram').value.trim(),
     tiktok: document.getElementById('pf-tiktok').value.trim(),
-    photo: uploadedPhoto || siteContent.photo || null
+    photo: uploadedPhoto || siteContent.photo || null,
+    photoAbout: pendingPhotos.photoAbout,
+    photoCta: pendingPhotos.photoCta
   };
   try {
     const data = await api('/settings', { method: 'PUT', body: JSON.stringify(updated) });
@@ -2920,3 +2956,99 @@ skEl('shop-revoke').addEventListener('click', async () => {
   const d = await putShop({ revoke: true });
   if (d) toast('Tout le monde a été déconnecté de la boutique');
 });
+
+
+/* ---------- Micro-interactions ---------- */
+(function microInteractions() {
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fine = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  // 1. Images : apparition en fondu dès qu'elles sont chargées (plus de « pop » brutal).
+  const markLoaded = (img) => { if (img.complete && img.naturalWidth) img.classList.add('loaded'); };
+  document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG') e.target.classList.add('loaded'); }, true);
+  document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.classList.add('loaded'); }, true);
+  new MutationObserver(muts => muts.forEach(m => m.addedNodes.forEach(n => {
+    if (n.nodeType !== 1) return;
+    if (n.tagName === 'IMG') markLoaded(n); else n.querySelectorAll && n.querySelectorAll('img').forEach(markLoaded);
+  }))).observe(document.body, { childList: true, subtree: true });
+  document.querySelectorAll('img').forEach(markLoaded);
+
+  // 2. Onde au clic/toucher sur les boutons (fonctionne aussi sur mobile).
+  if (!reduce) {
+    document.addEventListener('pointerdown', (e) => {
+      const el = e.target.closest && e.target.closest('.btn,.filter-tab,.skill-chip,.nav-cta');
+      if (!el || el.disabled) return;
+      const r = el.getBoundingClientRect();
+      const size = Math.max(r.width, r.height) * 2;
+      const dot = document.createElement('span');
+      dot.className = 'ripple';
+      dot.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - r.left - size / 2}px;top:${e.clientY - r.top - size / 2}px`;
+      el.appendChild(dot);
+      dot.addEventListener('animationend', () => dot.remove());
+    }, { passive: true });
+  }
+
+  // 3. Cartes qui s'inclinent légèrement en 3D vers la souris (ordinateur uniquement).
+  if (fine && !reduce) {
+    const CARDS = '.service-card,.skill-card,.why-card,.price-card,.future-card,.review-card,.shop-card';
+    let current = null;
+    const reset = (c) => { c.classList.remove('tilt-on'); c.style.removeProperty('--rx'); c.style.removeProperty('--ry'); };
+    document.addEventListener('mousemove', (e) => {
+      const card = e.target.closest && e.target.closest(CARDS);
+      if (current && current !== card) { reset(current); current = null; }
+      if (!card || (card.classList.contains('reveal') && !card.classList.contains('in'))) return;
+      const r = card.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
+      card.style.setProperty('--rx', (-py * 5).toFixed(2) + 'deg');
+      card.style.setProperty('--ry', (px * 6).toFixed(2) + 'deg');
+      card.classList.add('tilt-on');
+      current = card;
+    }, { passive: true });
+    document.addEventListener('mouseleave', () => { if (current) { reset(current); current = null; } });
+  }
+
+  // 4. Menu : une pastille glisse sous le lien survolé, puis revient sur la section active.
+  const links = document.getElementById('nav-links');
+  if (links && fine && !reduce) {
+    const pill = document.createElement('span');
+    pill.className = 'nav-pill';
+    pill.setAttribute('aria-hidden', 'true');
+    links.prepend(pill);
+    links.classList.add('has-pill');
+    const moveTo = (a) => {
+      if (!a || a.classList.contains('hidden')) { pill.style.opacity = '0'; return; }
+      const lr = links.getBoundingClientRect(), r = a.getBoundingClientRect();
+      pill.style.opacity = '1';
+      pill.style.width = r.width + 'px';
+      pill.style.transform = `translateX(${r.left - lr.left}px)`;
+    };
+    links.addEventListener('mouseover', (e) => { const a = e.target.closest('a'); if (a) moveTo(a); });
+    links.addEventListener('mouseleave', () => moveTo(links.querySelector('a.active')));
+    new MutationObserver(() => { if (!links.matches(':hover')) moveTo(links.querySelector('a.active')); })
+      .observe(links, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('resize', () => moveTo(links.querySelector('a.active')));
+  }
+
+  // 5. Bouton « retour en haut » : anneau qui se remplit avec la lecture de la page.
+  const back = document.getElementById('back-top');
+  if (back) {
+    let t = false;
+    const upd = () => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      back.style.setProperty('--p', max > 0 ? Math.min(1, scrollY / max).toFixed(3) : 0);
+      t = false;
+    };
+    window.addEventListener('scroll', () => { if (!t) { t = true; requestAnimationFrame(upd); } }, { passive: true });
+    upd();
+  }
+
+  // 6. Code boutique refusé : le champ tremble.
+  const codeErr = document.getElementById('shop-code-error');
+  if (codeErr && !reduce) {
+    new MutationObserver(() => {
+      if (codeErr.classList.contains('hidden')) return;
+      const f = document.getElementById('shop-code-form');
+      f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
+    }).observe(codeErr, { attributes: true, attributeFilter: ['class'] });
+  }
+})();

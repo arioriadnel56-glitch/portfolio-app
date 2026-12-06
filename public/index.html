@@ -406,11 +406,29 @@
 
     <div class="admin-section" id="tab-parametres">
       <div class="admin-card">
-        <h4>Photo de profil</h4>
-        <div class="img-upload-row">
-          <img class="preview" id="avatar-preview" alt="Aperçu">
-          <label class="upload-btn" for="pf-photo-input">Changer la photo</label>
-          <input type="file" accept="image/*" id="pf-photo-input" style="display:none;">
+        <h4>Mes photos</h4>
+        <p class="admin-hint">Une photo différente pour chaque endroit du site. Si tu laisses un emplacement vide, c'est la photo principale qui s'affiche. Pense à « Enregistrer mes données » en bas.</p>
+        <div class="photo-slots">
+          <div class="photo-slot">
+            <img class="preview" id="avatar-preview" alt="Aperçu de la photo principale">
+            <div><strong>Photo principale</strong><span>Accueil, en grand</span></div>
+            <label class="upload-btn" for="pf-photo-input">Changer</label>
+            <input type="file" accept="image/*" id="pf-photo-input" style="display:none;">
+          </div>
+          <div class="photo-slot">
+            <img class="preview" id="pf-photo-about-preview" alt="Aperçu de la photo « À propos »">
+            <div><strong>Section « À propos »</strong><span id="pf-photo-about-state"></span></div>
+            <label class="upload-btn" for="pf-photo-about-input">Changer</label>
+            <button type="button" class="link-btn danger hidden" id="pf-photo-about-clear">Retirer</button>
+            <input type="file" accept="image/*" id="pf-photo-about-input" style="display:none;">
+          </div>
+          <div class="photo-slot">
+            <img class="preview" id="pf-photo-cta-preview" alt="Aperçu de la photo de la bannière">
+            <div><strong>Bannière « Collaborons »</strong><span id="pf-photo-cta-state"></span></div>
+            <label class="upload-btn" for="pf-photo-cta-input">Changer</label>
+            <button type="button" class="link-btn danger hidden" id="pf-photo-cta-clear">Retirer</button>
+            <input type="file" accept="image/*" id="pf-photo-cta-input" style="display:none;">
+          </div>
         </div>
       </div>
       <div class="admin-card">
