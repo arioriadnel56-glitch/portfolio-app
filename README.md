@@ -62,11 +62,11 @@ côté navigateur.
 - Chaque compétence peut avoir jusqu'à 8 **vidéos de démo** (motion design, animations…) :
   * un lien YouTube, Vimeo ou fichier `.mp4` ;
   * ou **Envoyer une vidéo** (MP4, MOV, WEBM) : le fichier part directement de ton navigateur vers
-    Cloudinary (nécessite `CLOUDINARY_URL`, déjà utilisée pour la boutique). Une vidéo retirée ou une
+    Cloudinary (nécessite `CLOUDINARY_URL`, déjà utilisée pour la bibliothèque). Une vidéo retirée ou une
     compétence supprimée est aussi supprimée de Cloudinary.
 - Une compétence avec vidéo s'affiche en grand sur le site ; un clic ouvre la vidéo en plein écran.
 
-## Fermer la boutique (onglet admin « Accès boutique »)
+## Fermer la bibliothèque (onglet admin « Accès bibliothèque »)
 
 - **Ouverte** : comportement normal. **Fermée** : le serveur n'envoie plus aucun produit et refuse
   toute commande, sauf pour toi (connecté en admin) et pour ceux qui saisissent le **code d'accès**.
@@ -75,7 +75,7 @@ côté navigateur.
 - Un code juste donne un accès temporaire à ce navigateur (1 h à 7 jours, réglable). Changer le code
   ou « Déconnecter tous les visiteurs » retire l'accès à tout le monde.
 - 8 essais de code maximum par quart d'heure et par connexion.
-- Les acheteurs qui ont déjà payé gardent l'accès à leurs fichiers même boutique fermée.
+- Les acheteurs qui ont déjà payé gardent l'accès à leurs fichiers même bibliothèque fermée.
 
 ## Connexion par Face ID / empreinte (passkey)
 
@@ -283,9 +283,9 @@ npm start
 
 Le site sera disponible sur `http://localhost:3000`.
 
-## Boutique (skins, ressources, compétences)
+## Bibliothèque (skins, ressources, compétences)
 
-Admin → onglet **Boutique** : ajoute des fiches avec images, catégorie, prix et lien d'achat.
+Admin → onglet **Bibliothèque** : ajoute des fiches avec images, catégorie, prix et lien d'achat.
 - Prix vide = simple présentation (bouton « Me contacter » → WhatsApp / email)
 - Prix 0 = gratuit (bouton « Télécharger » si un lien est fourni)
 - Prix > 0 = bouton « Acheter » vers ton lien de paiement (Moneroo, Paystack, Gumroad…) ou commande par WhatsApp si aucun lien
@@ -293,19 +293,19 @@ La section n'apparaît sur le site que lorsqu'il y a au moins une ressource. La 
 
 ## Paiement avec SasPay
 
-La boutique utilise [SasPay](https://saspay.me) (checkout hébergé : Mobile Money, carte…).
+La bibliothèque utilise [SasPay](https://saspay.me) (checkout hébergé : Mobile Money, carte…).
 
 1. Crée ton compte sur app.saspay.me et termine la vérification (KYC).
 2. Génère une clé secrète (`sk_test_…` pour tester, `sk_live_…` en production) avec le droit PAYIN → `SASPAY_API_KEY`.
 3. Dans le dashboard SasPay, crée un webhook vers `https://TON-SITE/api/saspay/webhook` (événements `transaction.*`). Copie le secret de signature (affiché une seule fois) → `SASPAY_WEBHOOK_SECRET`.
 4. Renseigne `ORIGIN` (URL complète du site, sans slash final) : c'est l'adresse de retour après paiement.
-5. Admin → Boutique : mets un prix, laisse « Lien de paiement externe » vide, et ajoute (optionnel) un « Lien de livraison » (fichier) et des vidéos verrouillées.
+5. Admin → Bibliothèque : mets un prix, laisse « Lien de paiement externe » vide, et ajoute (optionnel) un « Lien de livraison » (fichier) et des vidéos verrouillées.
 
 Après paiement, l'acheteur arrive sur `/?commande=…` : ses vidéos et son fichier se débloquent et un lien d'accès lui est envoyé par email (Resend). Suivi des ventes : Admin → Commandes. Le FCFA est envoyé à SasPay en XOF.
 
 ### Vendre des PDF et des vidéos
 
-Admin → Boutique : enregistre la ressource, clique sur **Modifier**, puis **+ Ajouter un fichier** (PDF, ZIP, EPUB, MP4, MP3, DOCX, XLSX, PPTX — 40 Mo max, 20 fichiers max). Les fichiers sont stockés dans la base PostgreSQL et ne sont téléchargeables qu'avec le lien d'une commande payée.
+Admin → Bibliothèque : enregistre la ressource, clique sur **Modifier**, puis **+ Ajouter un fichier** (PDF, ZIP, EPUB, MP4, MP3, DOCX, XLSX, PPTX — 40 Mo max, 20 fichiers max). Les fichiers sont stockés dans la base PostgreSQL et ne sont téléchargeables qu'avec le lien d'une commande payée.
 Pour de longues vidéos (cours), ne les stocke pas dans la base : héberge-les sur YouTube « non répertoriée » ou Vimeo et ajoute-les dans la section **Vidéos** (elles restent verrouillées jusqu'au paiement, sauf celles marquées « Aperçu »).
 Attention : la base gonfle avec les fichiers ; pour beaucoup de gros fichiers, utilise plutôt le champ « Lien de livraison » (Drive, Mega…).
 

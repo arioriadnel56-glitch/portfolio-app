@@ -736,7 +736,7 @@ main>section>.wrap,footer>.wrap{position:relative;z-index:2;}
 }
 
 /* ==========================================================================
-   BOUTIQUE
+   BIBLIOTHÈQUE
    ========================================================================== */
 #boutique{background:var(--bg);}
 .shop-bar{display:flex;flex-direction:column;gap:18px;margin-bottom:36px;}
@@ -866,7 +866,7 @@ a.lesson{display:flex;align-items:center;gap:12px;width:100%;text-decoration:non
 .cmd-edit { display: grid; gap: 6px; }
 .cmd-edit textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; min-height: 70px; }
 
-/* Tunnel « boutique seule » (/boutique) : tout le reste du portfolio est masqué */
+/* Tunnel « bibliothèque seule » (/boutique) : tout le reste du portfolio est masqué */
 html.shop-only main > section:not(#boutique),
 html.shop-only main > .ticker-wrap,
 html.shop-only .nav-links a:not(#nav-boutique),
@@ -875,7 +875,7 @@ html.shop-only #mobile-menu a:not(#m-boutique),
 html.shop-only .mobile-menu a:not(#m-boutique) { display: none !important; }
 html.shop-only #boutique { padding-top: 110px; min-height: 70vh; }
 
-/* ===== Boutique en isométrie + rayons ===== */
+/* ===== Bibliothèque en isométrie + rayons ===== */
 .shop-scene{width:min(100%,720px);margin:6px auto 0;outline:none;border-radius:14px;touch-action:manipulation;}
 .shop-scene:focus-visible{outline:1px solid var(--muted);outline-offset:6px;}
 .shop-scene svg{display:block;width:100%;height:auto;overflow:visible;fill:none;stroke:var(--ink);stroke-width:1;stroke-linecap:round;stroke-linejoin:round;}
@@ -908,7 +908,70 @@ html.shop-only #boutique { padding-top: 110px; min-height: 70vh; }
 .shop-inside.open .shop-card:hover{transform:translateY(-6px);transition-delay:0s;}
 @media (prefers-reduced-motion:reduce){.shop-inside,.shop-inside.open .shop-card{transition:none !important}.shop-inside .shop-card{transform:none}}
 
-/* Inscription à l'entrée de la boutique */
+/* ===== Mur de casiers : un casier par ressource, aucun texte visible ===== */
+.shop-status{margin:0 0 14px;font-family:'IBM Plex Mono',monospace;font-size:.74rem;letter-spacing:.08em;color:var(--muted);min-height:1.2em;}
+.shop-wall{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:34px 14px;padding:30px 20px 18px;border:1px solid var(--ink);border-radius:10px;
+  background:linear-gradient(180deg,var(--surface),color-mix(in srgb,var(--ink) 4%,var(--surface)));box-shadow:var(--shadow);--mx:50%;--my:50%;}
+/* lumière qui suit la souris sur tout le mur */
+.shop-wall::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .5s ease;
+  background:radial-gradient(260px circle at var(--mx) var(--my),color-mix(in srgb,var(--accent) 16%,transparent),transparent 70%);}
+.shop-wall.lit::after{opacity:1;}
+
+.casier{position:relative;aspect-ratio:1/1.08;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  --near:0;--tx:0;--ty:0;--gx:50%;--gy:50%;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--ink) 11%,var(--bg)) 0,var(--bg) 46%,color-mix(in srgb,var(--ink) 3%,var(--bg)) 100%);
+  border:1px solid var(--ink);border-top-width:3px;border-bottom:0;
+  box-shadow:inset 12px 0 14px -12px rgba(0,0,0,.4),inset -12px 0 14px -12px rgba(0,0,0,.4),inset 0 16px 16px -12px rgba(0,0,0,.5);
+  transform:perspective(620px) rotateX(calc(var(--ty) * var(--near) * -9deg)) rotateY(calc(var(--tx) * var(--near) * 11deg));
+  transition:transform .16s ease-out,translate .55s cubic-bezier(.34,1.56,.64,1),opacity .4s ease,filter .4s ease,border-color .3s,box-shadow .4s;transition-delay:0s,calc(var(--k,0) * 60ms),0s,0s,0s,0s;}
+/* reflet qui suit le pointeur dans le fond du casier */
+.casier-glow{position:absolute;inset:0;pointer-events:none;opacity:calc(var(--near) * .9);
+  background:radial-gradient(circle at var(--gx) var(--gy),color-mix(in srgb,var(--accent) 28%,transparent),transparent 62%);transition:opacity .25s;}
+/* la planche sous chaque casier : deux traits fins + ombre en hachures, d'un casier au suivant */
+.casier::after{content:"";position:absolute;left:-9px;right:-9px;top:100%;height:9px;border-top:1px solid var(--ink);border-bottom:1px solid var(--line);}
+.casier::before{content:"";position:absolute;left:-1px;right:-1px;top:calc(100% + 9px);height:8px;background:repeating-linear-gradient(115deg,var(--line) 0 1px,transparent 1px 7px);opacity:.8;pointer-events:none;}
+
+.casier-books{position:absolute;left:10px;right:10px;bottom:0;height:80%;display:flex;align-items:flex-end;gap:2px;pointer-events:none;}
+.casier.v2 .casier-books{left:46%;}
+.bk{flex:var(--w,1);height:var(--h);position:relative;border:1px solid var(--ink);border-bottom:0;border-radius:2px 2px 0 0;background:var(--surface-2);transform-origin:bottom center;
+  transform:translateX(calc(var(--tx) * var(--near) * var(--z,1) * 7px)) rotate(calc(var(--lean,0deg) + var(--tx) * var(--near) * 2.2deg));
+  transition:transform .22s ease-out,background .3s,border-color .3s;}
+.bk.c1{background:color-mix(in srgb,var(--accent) 20%,var(--surface-2));}
+.bk.c2{background:color-mix(in srgb,var(--ink) 14%,var(--surface-2));}
+.bk.c3{background:color-mix(in srgb,var(--accent) 40%,var(--surface-2));}
+.bk.c4{background:var(--bg);}
+/* dos du livre : un bandeau en haut et une plaque sans texte */
+.bk::before{content:"";display:block;margin-top:13%;height:4px;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);opacity:.4;}
+.bk::after{content:"";display:block;margin:26% auto 0;width:52%;height:20%;border:1px solid var(--ink);opacity:.28;}
+/* dossiers à plat au fond du casier */
+.casier-flat{position:absolute;left:10px;bottom:0;width:38%;display:flex;flex-direction:column-reverse;gap:0;pointer-events:none;}
+.casier-flat b{display:block;height:11px;border:1px solid var(--ink);border-bottom:0;background:var(--surface-2);transform:translateX(calc(var(--tx) * var(--near) * 4px));transition:transform .22s ease-out;}
+.casier-flat b:nth-child(2){margin-left:4px;background:color-mix(in srgb,var(--accent) 22%,var(--surface-2));width:90%;}
+.casier-flat b:nth-child(3){margin-left:1px;width:96%;background:color-mix(in srgb,var(--ink) 12%,var(--surface-2));}
+
+/* le dossier visé se soulève quand la souris approche (--near) */
+.bk.pick{border-color:var(--ink);transform:translateY(calc(var(--near) * -16px)) translateX(calc(var(--tx) * var(--near) * 7px)) rotate(calc(var(--near) * 3.5deg));}
+.casier:hover,.casier:focus-visible{translate:0 -4px;transition-delay:0s;}
+.casier:focus-visible{outline:2px solid var(--accent);outline-offset:4px;}
+.casier:active{translate:0 -1px;}
+.casier:hover .bk.pick,.casier:focus-visible .bk.pick{background:color-mix(in srgb,var(--accent) 30%,var(--surface-2));border-color:var(--accent);}
+/* recherche : les casiers trouvés sortent et s'allument, les autres s'estompent */
+.shop-wall.searching .casier:not(.found){opacity:.2;filter:grayscale(1);}
+.casier.found{translate:0 -9px;border-color:var(--accent);box-shadow:inset 12px 0 14px -12px rgba(0,0,0,.4),inset -12px 0 14px -12px rgba(0,0,0,.4),inset 0 16px 16px -12px rgba(0,0,0,.5),0 0 0 1px var(--accent),0 16px 30px -14px var(--accent);}
+.casier.found .bk.pick{transform:translateY(-28px) rotate(5deg);background:var(--accent-soft);border-color:var(--accent);}
+.casier.opening{translate:0 -12px;scale:1.05;border-color:var(--accent);transition-delay:0s;}
+.casier.opening .bk.pick{transform:translateY(-52px) rotate(9deg);background:var(--accent-soft);border-color:var(--accent);}
+/* arrivée : les casiers apparaissent un à un, les livres se posent (puis .ready retire l'animation) */
+.shop-inside:not(.open) .casier{opacity:0;}
+.shop-inside.open .shop-wall:not(.ready) .casier{animation:casier-in .6s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:calc(.35s + var(--i,0) * 45ms);}
+.shop-inside.open .shop-wall:not(.ready) .bk:not(.pick){animation:book-drop .5s cubic-bezier(.3,1.4,.6,1) backwards;animation-delay:calc(.6s + var(--i,0) * 45ms + var(--z,1) * 90ms);}
+@keyframes casier-in{from{opacity:0;translate:0 16px}to{opacity:1;translate:0 0}}
+@keyframes book-drop{from{opacity:0;translate:0 -14px}to{opacity:1;translate:0 0}}
+@media (max-width:480px){.shop-wall{grid-template-columns:repeat(3,1fr);gap:28px 10px;padding:24px 12px 14px}}
+@media (hover:none){.casier:hover{translate:none}}
+@media (prefers-reduced-motion:reduce){.casier,.bk,.casier-flat b,.casier-glow,.shop-wall::after{transition:none !important;animation:none !important;transform:none !important}.shop-inside.open .shop-wall:not(.ready) :is(.casier,.bk){animation:none !important}}
+
+/* Inscription à l'entrée de la bibliothèque */
 .shop-register{max-width:520px;margin:18px auto 0;padding:26px;border:1px solid var(--ink);border-radius:18px;background:var(--surface);box-shadow:var(--shadow);opacity:0;transform:translateY(12px);transition:opacity .45s ease,transform .5s cubic-bezier(.2,.7,.2,1);}
 .shop-register.show{opacity:1;transform:none;}
 .shop-register h3{margin:0 0 6px;font-size:1.25rem;font-weight:900;letter-spacing:-.02em;}
@@ -940,7 +1003,7 @@ html.shop-only #boutique { padding-top: 110px; min-height: 70vh; }
 .skill-chip:hover{border-color:var(--accent);color:var(--accent);}
 @media (max-width:560px){.skill-card.has-demo{grid-column:auto;}}
 
-/* ---------- Boutique fermée ---------- */
+/* ---------- Bibliothèque fermée ---------- */
 .shop-locked{max-width:560px;margin:10px auto 0;padding:40px 28px;text-align:center;border:1px solid var(--line);border-radius:22px;background:var(--surface);box-shadow:var(--shadow);}
 .shop-locked-icon{width:64px;height:64px;margin:0 auto 18px;border-radius:50%;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;}
 .shop-locked-icon svg{width:28px;height:28px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
@@ -954,7 +1017,7 @@ html.shop-only #boutique { padding-top: 110px; min-height: 70vh; }
 .shop-locked-foot a{color:var(--accent);}
 @media (max-width:480px){.shop-code-form{flex-direction:column;}}
 
-/* ---------- Admin : accès boutique & compétences ---------- */
+/* ---------- Admin : accès bibliothèque & compétences ---------- */
 .shop-state{display:flex;align-items:center;gap:14px;padding:16px 18px;border:1px solid #2A2A27;border-radius:14px;background:#0C0C0B;margin:6px 0 14px;}
 .shop-state>div{flex:1;display:flex;flex-direction:column;gap:2px;}
 .shop-state strong{font-size:1.05rem;}

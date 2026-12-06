@@ -36,7 +36,7 @@
     <a href="#accueil" class="brand" aria-label="Accueil">adnel<i>.</i></a>
     <div class="nav-links" id="nav-links">
       <a href="#projets">Projets<b id="nav-count-projets">[0]</b></a>
-      <a href="#boutique" id="nav-boutique" class="hidden">Boutique<b id="nav-count-boutique">[0]</b></a>
+      <a href="#boutique" id="nav-boutique" class="hidden">Bibliothèque<b id="nav-count-boutique">[0]</b></a>
       <a href="#prochains-projets">À venir<b id="nav-count-future">[0]</b></a>
       <a href="#services">Services<b>[6]</b></a>
       <a href="#competences">Compétences<b id="nav-count-competences">[0]</b></a>
@@ -58,7 +58,7 @@
 </nav>
 <div class="mobile-menu" id="mobile-menu">
   <a href="#projets">Projets <span id="m-count-projets">[0]</span></a>
-  <a href="#boutique" id="m-boutique" class="hidden">Boutique <span id="m-count-boutique">[0]</span></a>
+  <a href="#boutique" id="m-boutique" class="hidden">Bibliothèque <span id="m-count-boutique">[0]</span></a>
   <a href="#prochains-projets">À venir <span id="m-count-future">[0]</span></a>
   <a href="#services">Services <span>[6]</span></a>
   <a href="#competences">Compétences <span id="m-count-competences">[0]</span></a>
@@ -126,12 +126,12 @@
 
 <section id="boutique" class="hidden">
   <div class="wrap">
-    <p class="eyebrow reveal">Boutique</p>
+    <p class="eyebrow reveal">Bibliothèque</p>
     <h2 class="section-title reveal">Skins, ressources & compétences</h2>
-    <p class="section-lead reveal">Pousse la porte : tous mes produits sont rangés par rayons. Cherche, filtre, puis commande directement.</p>
+    <p class="section-lead reveal">Pousse la porte : tout est rangé dans des casiers. Cherche ce qu’il te faut, le bon casier sortira, puis télécharge ou commande directement.</p>
     <div class="shop-locked hidden" id="shop-locked">
       <div class="shop-locked-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
-      <h3>La boutique est fermée pour le moment</h3>
+      <h3>La bibliothèque est fermée pour le moment</h3>
       <p>Tu as reçu un code d’accès ? Entre-le pour ouvrir la porte.</p>
       <form class="shop-code-form" id="shop-code-form" novalidate>
         <label class="sr-only" for="shop-code">Code d’accès</label>
@@ -142,21 +142,21 @@
       <p class="shop-locked-foot">Pas de code ? <a href="#contact">Contacte-moi</a> pour savoir quand elle rouvre.</p>
     </div>
     <div class="shop-scene" id="shop-scene" tabindex="0" role="button" aria-expanded="false" aria-controls="shop-inside"
-         aria-label="Boutique en isométrie : clique sur la porte pour entrer et voir tous les produits"></div>
+         aria-label="Bibliothèque en isométrie : clique sur la porte pour entrer et voir tous les produits"></div>
     <div class="shop-enter">
-      <button type="button" class="btn btn-accent" id="shop-enter">Entrer dans la boutique</button>
-      <p class="shop-enter-hint"><span class="hint-hover">Survole la boutique, puis clique sur la porte</span><span class="hint-touch">Touche la boutique, puis la porte</span></p>
+      <button type="button" class="btn btn-accent" id="shop-enter">Entrer dans la bibliothèque</button>
+      <p class="shop-enter-hint"><span class="hint-hover">Survole la bibliothèque, puis clique sur la porte</span><span class="hint-touch">Touche la bibliothèque, puis la porte</span></p>
     </div>
     <form class="shop-register hidden" id="shop-register" novalidate aria-labelledby="shop-reg-title">
       <h3 id="shop-reg-title">Bienvenue ! Présente-toi avant d'entrer</h3>
-      <p class="shop-reg-lead">Donne ton prénom et ton nom pour accéder aux rayons. Ça ne prend que quelques secondes.</p>
+      <p class="shop-reg-lead">Donne ton prénom et ton nom pour accéder aux casiers. Ça ne prend que quelques secondes.</p>
       <div class="shop-reg-fields">
         <div class="field"><label for="reg-first">Prénom</label><input id="reg-first" type="text" autocomplete="given-name" maxlength="60" required></div>
         <div class="field"><label for="reg-last">Nom</label><input id="reg-last" type="text" autocomplete="family-name" maxlength="60" required></div>
       </div>
       <p class="form-error hidden" id="reg-error" role="alert"></p>
       <div class="shop-reg-actions">
-        <button class="btn btn-accent" type="submit" id="reg-submit">Entrer dans la boutique</button>
+        <button class="btn btn-accent" type="submit" id="reg-submit">Entrer dans la bibliothèque</button>
         <button class="btn btn-ghost" type="button" id="reg-cancel">Annuler</button>
       </div>
     </form>
@@ -168,9 +168,9 @@
             <span class="sr-only">Rechercher une ressource</span>
             <input type="search" id="shop-search" placeholder="Quelle ressource cherches-tu ?" autocomplete="off">
           </label>
-          <div class="filter-tabs" id="shop-filters"></div>
         </div>
-        <div class="shop-shelves" id="shop-grid"></div>
+        <p class="shop-status" id="shop-status" role="status" aria-live="polite"></p>
+        <div class="shop-wall" id="shop-grid"></div>
         <p class="empty-state hidden" id="shop-empty">Aucune ressource ne correspond à ta recherche.</p>
       </div>
     </div>
@@ -364,7 +364,7 @@
   <div class="admin-shell">
     <aside class="admin-side">
       <div class="admin-brand">adnel<i>.</i><span class="mono">admin</span></div>
-      <nav class="admin-nav" aria-label="Sections de l'admin"><button class="admin-tab active" data-tab="apercu" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Aperçu</span></button><button class="admin-tab" data-tab="parametres" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></button><button class="admin-tab" data-tab="projets-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6M8 21h8"/></svg><span>Projets</span></button><button class="admin-tab" data-tab="competences-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Compétences</span></button><button class="admin-tab" data-tab="boutique-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1.2 12.1a2 2 0 0 1-2 1.9H7.2a2 2 0 0 1-2-1.9zM8 7a4 4 0 0 1 8 0"/></svg><span>Boutique</span></button><button class="admin-tab" data-tab="acces-boutique" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Accès boutique</span></button><button class="admin-tab" data-tab="commandes-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Commandes</span></button><button class="admin-tab" data-tab="paiement-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg><span>Paiement</span></button><button class="admin-tab" data-tab="future-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>À venir</span></button><button class="admin-tab" data-tab="avis-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Avis</span></button><button class="admin-tab" data-tab="stats" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Statistiques</span></button><button class="admin-tab" data-tab="securite" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Sécurité</span></button></nav>
+      <nav class="admin-nav" aria-label="Sections de l'admin"><button class="admin-tab active" data-tab="apercu" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Aperçu</span></button><button class="admin-tab" data-tab="parametres" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></button><button class="admin-tab" data-tab="projets-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6M8 21h8"/></svg><span>Projets</span></button><button class="admin-tab" data-tab="competences-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Compétences</span></button><button class="admin-tab" data-tab="boutique-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1.2 12.1a2 2 0 0 1-2 1.9H7.2a2 2 0 0 1-2-1.9zM8 7a4 4 0 0 1 8 0"/></svg><span>Bibliothèque</span></button><button class="admin-tab" data-tab="acces-boutique" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Accès bibliothèque</span></button><button class="admin-tab" data-tab="commandes-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Commandes</span></button><button class="admin-tab" data-tab="paiement-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg><span>Paiement</span></button><button class="admin-tab" data-tab="future-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>À venir</span></button><button class="admin-tab" data-tab="avis-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Avis</span></button><button class="admin-tab" data-tab="stats" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Statistiques</span></button><button class="admin-tab" data-tab="securite" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Sécurité</span></button></nav>
       <div class="admin-side-foot">
         <button type="button" class="admin-foot-btn" id="admin-view-site"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>Voir le site</span></button>
         <button type="button" class="admin-foot-btn danger" id="exit-admin"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>Déconnexion</span></button>
@@ -583,7 +583,7 @@
 
     <div class="admin-section" id="tab-acces-boutique">
       <div class="admin-card">
-        <h4>État de la boutique</h4>
+        <h4>État de la bibliothèque</h4>
         <div class="shop-state" id="shop-state">
           <span class="shop-state-dot" aria-hidden="true"></span>
           <div><strong id="shop-state-label">…</strong><span id="shop-state-sub"></span></div>
@@ -613,7 +613,7 @@
 
     <div class="admin-section" id="tab-commandes-admin">
       <div class="ov-grid" id="orders-summary"></div>
-      <div class="admin-card"><h4>Visiteurs inscrits <span class="order-badge" id="visitors-count"></span></h4><p class="admin-hint">Les personnes qui se sont présentées (prénom + nom) pour entrer dans la boutique.</p><div id="admin-visitors-list"></div></div>
+      <div class="admin-card"><h4>Visiteurs inscrits <span class="order-badge" id="visitors-count"></span></h4><p class="admin-hint">Les personnes qui se sont présentées (prénom + nom) pour entrer dans la bibliothèque.</p><div id="admin-visitors-list"></div></div>
       <div class="admin-card"><h4>Commandes</h4><p class="admin-hint">Paiements reçus via SasPay. Une commande « En attente » devient « Payée » dès que SasPay confirme.</p><div id="admin-orders-list"><p class="empty-state">Chargement…</p></div></div>
     </div>
 

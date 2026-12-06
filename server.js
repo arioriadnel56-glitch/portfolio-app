@@ -118,11 +118,11 @@ app.post('/api/saspay/webhook', saspayWebhook);
 app.use('/api/orders', (req, res, next) => (req.method === 'POST' ? orderLimiter(req, res, next) : next()));
 app.use('/api/orders', ordersRoutes);
 app.use('/api/download', require('./routes/download'));
-// Anti-spam sur l'inscription à l'entrée de la boutique
+// Anti-spam sur l'inscription à l'entrée de la bibliothèque
 const visitorLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Trop d’inscriptions depuis cette connexion. Réessaie plus tard.' } });
 app.use('/api/visitors', (req, res, next) => (req.method === 'POST' ? visitorLimiter(req, res, next) : next()));
 app.use('/api/visitors', require('./routes/visitors'));
-// Code d'ouverture de la boutique : 8 essais par quart d'heure et par connexion (anti-devinette).
+// Code d'ouverture de la bibliothèque : 8 essais par quart d'heure et par connexion (anti-devinette).
 const shopUnlockLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false, message: { error: 'Trop d’essais. Réessaie dans un quart d’heure.' } });
 app.use('/api/shop-access/unlock', shopUnlockLimiter);
 app.use('/api/shop-access', require('./routes/shop-access'));
@@ -152,7 +152,7 @@ if (ADMIN_ACCESS_PATH) {
   });
 }
 
-// Tunnel « boutique seule » : /boutique n'affiche que la boutique (projets, services, avis… masqués),
+// Tunnel « bibliothèque seule » : /boutique n'affiche que la bibliothèque (projets, services, avis… masqués),
 // pour partager un lien à certaines personnes sans leur présenter tes réalisations. Le HTML est
 // modifié côté serveur (classe shop-only) pour éviter tout flash du site complet.
 let shopHtml = null;
@@ -162,7 +162,7 @@ app.get(['/boutique', '/boutique/'], (req, res, next) => {
       shopHtml = require('fs').readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')
         .replace('<html lang="fr">', '<html lang="fr" class="shop-only">')
         .replace('<head>', '<head>\n<meta name="robots" content="noindex, nofollow">')
-        .replace(/<title>[^<]*<\/title>/, '<title>Boutique — ARIORI Adnel</title>');
+        .replace(/<title>[^<]*<\/title>/, '<title>Bibliothèque — ARIORI Adnel</title>');
     }
     res.set('Cache-Control', 'no-cache').type('html').send(shopHtml);
   } catch (e) { next(e); }

@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS passkeys (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
--- Boutique / ressources : skins, templates, formations, compétences à présenter
+-- Bibliothèque / ressources : skins, templates, formations, compétences à présenter
 -- ou à vendre. price NULL = simple présentation (sur contact), 0 = gratuit.
 CREATE TABLE IF NOT EXISTS resources (
   id SERIAL PRIMARY KEY,
@@ -165,7 +165,7 @@ ALTER TABLE resource_files ALTER COLUMN data DROP NOT NULL;
 -- Commandes copiables (visibles par l'acheteur uniquement après paiement)
 ALTER TABLE resources ADD COLUMN IF NOT EXISTS commands JSONB NOT NULL DEFAULT '[]'::jsonb;
 
--- Visiteurs inscrits à l'entrée de la boutique (prénom + nom)
+-- Visiteurs inscrits à l'entrée de la bibliothèque (prénom + nom)
 CREATE TABLE IF NOT EXISTS visitors (
   id SERIAL PRIMARY KEY,
   first_name TEXT NOT NULL,
@@ -187,7 +187,7 @@ CREATE TABLE IF NOT EXISTS skills (
   updated_at TIMESTAMPTZ DEFAULT now()
 );
 
--- Petits réglages internes (verrou de la boutique, marqueurs de migration…).
+-- Petits réglages internes (verrou de la bibliothèque, marqueurs de migration…).
 CREATE TABLE IF NOT EXISTS app_meta (
   key TEXT PRIMARY KEY,
   value JSONB NOT NULL,

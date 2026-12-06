@@ -9,7 +9,7 @@ const router = express.Router();
 const NAME_RE = /^[\p{L}][\p{L}\p{M} '’.-]{1,59}$/u;
 const clean = (v) => trimTo(typeof v === 'string' ? v.replace(/\s+/g, ' ') : '', 200);
 
-// Inscription à l'entrée de la boutique.
+// Inscription à l'entrée de la bibliothèque.
 router.post('/', async (req, res) => {
   const first = clean((req.body || {}).firstName);
   const last = clean((req.body || {}).lastName);

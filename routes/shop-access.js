@@ -1,4 +1,4 @@
-// Ouverture / fermeture de la boutique et code d'accès (voir utils/shop-access.js).
+// Ouverture / fermeture de la bibliothèque et code d'accès (voir utils/shop-access.js).
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { requireAuth } = require('../middleware/auth');
@@ -9,7 +9,7 @@ const MIN_CODE = 6;
 const MAX_CODE = 64;
 let dummyHash = null;
 
-// État public : la boutique est-elle ouverte, et ce visiteur a-t-il déjà un pass ?
+// État public : la bibliothèque est-elle ouverte, et ce visiteur a-t-il déjà un pass ?
 router.get('/', async (req, res) => {
   try {
     const state = await shop.getState();
@@ -90,7 +90,7 @@ router.put('/admin', requireAuth, async (req, res) => {
     }
     if (b.open !== undefined) {
       if (typeof b.open !== 'boolean') return res.status(400).json({ error: 'Valeur invalide.' });
-      if (!b.open && !s.codeHash) return res.status(400).json({ error: 'Définis d’abord un code d’accès avant de fermer la boutique.' });
+      if (!b.open && !s.codeHash) return res.status(400).json({ error: 'Définis d’abord un code d’accès avant de fermer la bibliothèque.' });
       s.open = b.open;
     }
     await shop.saveState(s);

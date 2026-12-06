@@ -1,6 +1,6 @@
-// Verrou de la boutique.
-//  - Boutique OUVERTE : tout le monde voit les produits et peut commander (comportement d'origine).
-//  - Boutique FERMÉE  : les produits ne sont envoyés à personne et toute commande est refusée,
+// Verrou de la bibliothèque.
+//  - Bibliothèque OUVERTE : tout le monde voit les produits et peut commander (comportement d'origine).
+//  - Bibliothèque FERMÉE  : les produits ne sont envoyés à personne et toute commande est refusée,
 //    sauf pour l'admin connecté et les visiteurs qui ont saisi le code d'ouverture.
 // Le code n'est jamais stocké en clair (bcrypt). Un code juste donne un « pass » : cookie httpOnly
 // signé, valable quelques heures. Changer le code (ou « révoquer ») invalide tous les pass déjà donnés.
@@ -13,7 +13,7 @@ const PASS_COOKIE = 'shop_pass';
 const DEFAULT_STATE = { open: true, codeHash: null, version: 1, passHours: 24 };
 const PASS_HOURS = [1, 6, 24, 72, 168];
 
-// Clé dédiée (dérivée de JWT_SECRET) : un pass boutique ne peut jamais servir de jeton admin.
+// Clé dédiée (dérivée de JWT_SECRET) : un pass bibliothèque ne peut jamais servir de jeton admin.
 const passKey = () => crypto.createHash('sha256').update('shop-pass:' + process.env.JWT_SECRET).digest('hex');
 
 // Petit cache mémoire : évite une requête SQL à chaque affichage. Durée courte pour que plusieurs

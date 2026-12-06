@@ -1,4 +1,4 @@
-// Scène isométrique de la boutique (traits fins) : enseigne qui s'allume au survol, porte qui s'ouvre au clic.
+// Scène isométrique de la bibliothèque (traits fins) : enseigne qui s'allume au survol, porte qui s'ouvre au clic.
 // Expose window.ShopScene { open, close, toggle, isOpen, onChange }.
 (() => {
   const host = document.getElementById('shop-scene');
@@ -49,7 +49,7 @@
   const signArt =
       poly([P(SX0, SY, SZ0), P(SX1, SY, SZ0), P(SX1, SY, SZ1), P(SX0, SY, SZ1)])
     + poly([P(SX0 + SIN, SY, SZ0 + SIN), P(SX1 - SIN, SY, SZ0 + SIN), P(SX1 - SIN, SY, SZ1 - SIN), P(SX0 + SIN, SY, SZ1 - SIN)])
-    + `<g transform="matrix(0.866 0.5 0 1 ${f(sc[0])} ${f(sc[1])})"><text x="0" y="1" text-anchor="middle" dominant-baseline="central" font-size="18" letter-spacing="2.6">BOUTIQUE</text></g>`;
+    + `<g transform="matrix(0.866 0.5 0 1 ${f(sc[0])} ${f(sc[1])})"><text x="0" y="1" text-anchor="middle" dominant-baseline="central" font-size="11.5" letter-spacing="1.4">BIBLIOTHÈQUE</text></g>`;
   s += `<g id="hs-signArt">${signArt}</g></defs>`;
 
   // 1. Sol : quadrillage fin qui s'estompe
@@ -157,7 +157,7 @@
   s += seg(P(LX, LY, 0.12), P(LX, LY, 4.2), 'o2') + box(LX - 0.2, LY - 0.2, 0, 0.4, 0.4, 0.12, 'o2') + box(LX - 0.18, LY - 0.18, 4.2, 0.36, 0.36, 0.42, 'o1');
   s += seg(P(LX, LY, 4.62), P(LX, LY, 4.8), 'o2');
 
-  // 10. Zone sensible (invisible) : silhouette de la boutique + marche + enseigne
+  // 10. Zone sensible (invisible) : silhouette de la bibliothèque + marche + enseigne
   const doorZone = [P(XH - 0.15, D, 0), P(XH + DW + 0.15, D, 0), P(XH + DW + 0.15, D, DH + 0.15), P(XH - 0.15, D, DH + 0.15)];
   const hull = [P(0, 0, HP + 0.8), P(W, 0, HP), P(W, 0, 0), P(W, D, 0), P(XH + DW + 0.3, D + 0.6, 0), P(XH - 0.3, D + 0.6, 0), P(0, D, 0), P(0, D, HP)];
   s += `<polygon id="hs-hit" points="${pts(hull)}" style="fill:transparent;stroke:none;pointer-events:all"/>`;

@@ -1,4 +1,4 @@
-// Tunnel « boutique seule » : /boutique ou /?boutique (repli si le serveur ne gère pas /boutique).
+// Tunnel « bibliothèque seule » : /boutique ou /?boutique (repli si le serveur ne gère pas /boutique).
 (function () {
   try {
     const u = new URL(window.location.href);
@@ -958,12 +958,11 @@ function hidePreloader() {
 
 
 /* ==========================================================================
-   Boutique : skins, ressources, compétences
+   Bibliothèque : skins, ressources, compétences
    ========================================================================== */
 let resources = [];
 let skills = [];
-let shopState = null; // { open, unlocked } — boutique fermée sans code = rien n'est affiché
-let shopFilter = 'Tous';
+let shopState = null; // { open, unlocked } — bibliothèque fermée sans code = rien n'est affiché
 let shopQuery = '';
 
 const normalizeText = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -982,7 +981,7 @@ function shopWhatsappLink(r) {
 
 function renderShop() {
   const section = document.getElementById('boutique');
-  // Boutique fermée et pas de code saisi : on montre seulement le panneau « Fermée ».
+  // Bibliothèque fermée et pas de code saisi : on montre seulement le panneau « Fermée ».
   const locked = !!(shopState && !shopState.unlocked);
   const has = resources.length > 0;
   section.classList.toggle('hidden', !has && !locked);
@@ -996,55 +995,102 @@ function renderShop() {
   if (locked) document.getElementById('shop-register').classList.add('hidden');
   if (!has || locked) return;
 
-  const cats = ['Tous', ...Array.from(new Set(resources.map(r => r.category).filter(Boolean)))];
-  if (!cats.includes(shopFilter)) shopFilter = 'Tous';
-  const filters = document.getElementById('shop-filters');
-  filters.innerHTML = cats.map(c => `<button type="button" class="filter-tab ${c === shopFilter ? 'active' : ''}" data-shop-filter="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('');
-  filters.querySelectorAll('[data-shop-filter]').forEach(b => b.addEventListener('click', () => { shopFilter = b.dataset.shopFilter; renderShop(); }));
-
-  const q = normalizeText(shopQuery);
-  const list = resources.filter(r =>
-    (shopFilter === 'Tous' || r.category === shopFilter) &&
-    (!q || normalizeText([r.title, r.description, r.tags, r.category].join(' ')).includes(q)));
-
+  // Mur de casiers : un casier par ressource, sans aucune inscription visible (ni titre, ni rayon).
+  // Le visiteur cherche : les casiers qui correspondent « sortent » ; il peut aussi toucher un casier pour l'ouvrir.
   const grid = document.getElementById('shop-grid');
-  document.getElementById('shop-empty').classList.toggle('hidden', list.length > 0);
-  const card = (r, i) => {
-    const price = formatPrice(r);
-    const cover = r.images && r.images[0];
-    const tags = (r.tags || '').split(',').map(t => t.trim()).filter(Boolean).slice(0, 3);
-    return `
-    <article class="shop-card" style="--i:${i}" data-res="${r.id}" tabindex="0" role="button" aria-label="Voir ${escapeHtml(r.title)}">
-      <div class="shop-cover">
-        ${cover ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">` : `<span class="shop-cover-ph">${escapeHtml((r.title || '?').charAt(0))}</span>`}
-        ${r.featured ? '<span class="shop-badge star">★ Populaire</span>' : ''}
-        ${(r.videos || []).length ? `<span class="shop-badge vids">▶ ${r.videos.length} leçon${r.videos.length > 1 ? 's' : ''}</span>` : ''}
-        ${price ? `<span class="shop-price ${r.price === 0 ? 'free' : ''}">${escapeHtml(price)}</span>` : ''}
-      </div>
-      <div class="shop-body">
-        ${r.category ? `<span class="tag">${escapeHtml(r.category)}</span>` : ''}
-        <h3>${escapeHtml(r.title)}</h3>
-        <p>${escapeHtml(r.description)}</p>
-        ${tags.length ? `<div class="tech-row">${tags.map(t => `<span class="tech-chip">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
-        <span class="shop-more">${price && r.price > 0 ? 'Voir et commander' : 'Voir les détails'} →</span>
-      </div>
-    </article>`;
+  // Chaque casier a son rangement propre (dérivé de l'id) : livres seuls, livre penché, ou dossiers à plat + livres.
+  const hash = (id, k) => Math.abs((id * 2654435761 + k * 40503) % 1009);
+  const book = (r, k) => {
+    const hh = hash(r.id, k);
+    const lean = k === 1 && hh % 3 === 0 ? -7 : 0;
+    return `<i class="bk c${hh % 5}" style="--h:${36 + hh % 44}%;--w:${(1 + (hh % 5) * 0.22).toFixed(2)};--z:${(0.5 + (k % 4) * 0.45).toFixed(2)};--lean:${lean}deg"></i>`;
   };
-  // Rangement par rayons : un rayon par catégorie (sans catégorie → « Divers »), dans l'ordre d'apparition.
-  const shelves = new Map();
-  list.forEach(r => { const k = r.category || 'Divers'; if (!shelves.has(k)) shelves.set(k, []); shelves.get(k).push(r); });
-  let idx = 0;
-  grid.innerHTML = Array.from(shelves, ([name, items]) => `
-    <section class="rayon" aria-label="Rayon ${escapeHtml(name)}">
-      <header class="rayon-head"><h3>${escapeHtml(name)}</h3><span>${items.length} produit${items.length > 1 ? 's' : ''}</span></header>
-      <div class="rayon-row">${items.map(r => card(r, idx++)).join('')}</div>
-      <div class="rayon-board" aria-hidden="true"></div>
-    </section>`).join('');
-  grid.querySelectorAll('[data-res]').forEach(card => {
-    const open = () => openResource(parseInt(card.dataset.res, 10));
-    card.addEventListener('click', open);
-    card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  grid.innerHTML = resources.map((r, i) => {
+    const v = hash(r.id, 9) % 3;
+    const nBooks = v === 2 ? 3 : 4;
+    return `
+    <button type="button" class="casier v${v}" style="--i:${i}" data-res="${r.id}" aria-label="Casier ${i + 1}">
+      <span class="casier-glow" aria-hidden="true"></span>
+      ${v === 2 ? `<span class="casier-flat" aria-hidden="true"><b></b><b></b><b></b></span>` : ''}
+      <span class="casier-books" aria-hidden="true">${Array.from({ length: nBooks }, (_, k) => book(r, k)).join('')}<i class="bk pick" style="--h:${60 + hash(r.id, 7) % 26}%;--z:1.6"></i></span>
+    </button>`;
+  }).join('');
+  grid.querySelectorAll('[data-res]').forEach(c => c.addEventListener('click', () => openCasier(c)));
+  applyShopSearch();
+}
+
+// Mouvement au pointeur : le mur s'éclaire sous la souris, les casiers proches s'inclinent vers elle,
+// les livres glissent en parallaxe et le dossier du casier visé se soulève. Souris/stylet seulement.
+(function () {
+  const grid = document.getElementById('shop-grid');
+  if (!grid || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  let px = 0, py = 0, active = false, raf = 0;
+  function frame() {
+    raf = 0;
+    if (!active) return;
+    const w = grid.getBoundingClientRect();
+    grid.style.setProperty('--mx', (px - w.left) + 'px');
+    grid.style.setProperty('--my', (py - w.top) + 'px');
+    grid.classList.add('lit');
+    grid.querySelectorAll('.casier').forEach(c => {
+      const r = c.getBoundingClientRect();
+      if (r.bottom < -200 || r.top > innerHeight + 200) return;
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const dx = px - cx, dy = py - cy;
+      const near = clamp(1 - Math.hypot(dx, dy) / (r.width * 1.9), 0, 1);
+      c.style.setProperty('--near', near.toFixed(3));
+      c.style.setProperty('--tx', clamp(dx / r.width, -1, 1).toFixed(3));
+      c.style.setProperty('--ty', clamp(dy / r.height, -1, 1).toFixed(3));
+      c.style.setProperty('--gx', clamp((px - r.left) / r.width * 100, -20, 120).toFixed(1) + '%');
+      c.style.setProperty('--gy', clamp((py - r.top) / r.height * 100, -20, 120).toFixed(1) + '%');
+    });
+  }
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(frame); };
+  function reset() {
+    active = false; grid.classList.remove('lit');
+    grid.querySelectorAll('.casier').forEach(c => { c.style.setProperty('--near', 0); c.style.setProperty('--tx', 0); c.style.setProperty('--ty', 0); });
+  }
+  grid.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; px = e.clientX; py = e.clientY; active = true; schedule(); });
+  grid.addEventListener('pointerleave', reset);
+  addEventListener('scroll', () => { if (active) schedule(); }, { passive: true });
+})();
+
+// Ouvre un casier : le dossier sort, puis le contenu (détails, téléchargement ou commande) s'affiche.
+function openCasier(el) {
+  const id = parseInt(el.dataset.res, 10);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return openResource(id);
+  el.classList.add('opening');
+  setTimeout(() => { openResource(id); setTimeout(() => el.classList.remove('opening'), 400); }, 320);
+}
+
+// La recherche ne reconstruit pas le mur : elle fait sortir les casiers qui correspondent et estompe les autres.
+function applyShopSearch() {
+  const grid = document.getElementById('shop-grid');
+  const status = document.getElementById('shop-status');
+  const empty = document.getElementById('shop-empty');
+  if (!grid || !status) return;
+  const tokens = normalizeText(shopQuery).split(/\s+/).filter(Boolean);
+  const wall = Array.from(grid.querySelectorAll('.casier'));
+  const hit = (r) => { const hay = normalizeText([r.title, r.description, r.tags, r.category].join(' ')); return tokens.every(t => hay.includes(t)); };
+  const byId = new Map(resources.map(r => [String(r.id), r]));
+  let found = [];
+  wall.forEach(c => {
+    const ok = tokens.length > 0 && byId.has(c.dataset.res) && hit(byId.get(c.dataset.res));
+    c.classList.toggle('found', ok);
+    c.style.setProperty('--k', ok ? Math.min(found.length, 8) : 0);
+    if (ok) found.push(c);
   });
+  grid.classList.toggle('searching', tokens.length > 0);
+  empty.classList.toggle('hidden', !(tokens.length > 0 && found.length === 0));
+  status.textContent = !tokens.length
+    ? 'Tape ce que tu cherches : le bon casier sortira. Tu peux aussi toucher un casier pour l’ouvrir.'
+    : found.length ? `${found.length} casier${found.length > 1 ? 's' : ''} trouvé${found.length > 1 ? 's' : ''}` : '';
+  // Si le premier casier trouvé est hors de l'écran, on l'amène doucement dans la vue.
+  if (found.length) {
+    const r = found[0].getBoundingClientRect();
+    if (r.top < 70 || r.bottom > innerHeight - 20) found[0].scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+  }
 }
 // Visiteur inscrit (prénom + nom), mémorisé dans ce navigateur pour ne pas redemander à chaque visite.
 const VISITOR_KEY = 'shop_visitor';
@@ -1054,7 +1100,7 @@ function getVisitor() {
 function setVisitor(v) { try { if (v) localStorage.setItem(VISITOR_KEY, JSON.stringify(v)); else localStorage.removeItem(VISITOR_KEY); } catch (e) { /* stockage indisponible */ } }
 let sessionVisitor = getVisitor(); // repli en mémoire si le stockage est bloqué
 
-// Porte de la boutique : inscription (prénom + nom) puis ouverture des rayons.
+// Porte de la bibliothèque : inscription (prénom + nom) puis ouverture des rayons.
 (function () {
   const scene = document.getElementById('shop-scene'), inside = document.getElementById('shop-inside'), btn = document.getElementById('shop-enter');
   const form = document.getElementById('shop-register'), welcome = document.getElementById('shop-welcome');
@@ -1091,24 +1137,26 @@ let sessionVisitor = getVisitor(); // repli en mémoire si le stockage est bloqu
       setVisitor(sessionVisitor);
       hideForm(); showWelcome(); window.ShopScene.open();
     } catch (ex) { fail(ex.message); }
-    finally { submit.disabled = false; submit.textContent = 'Entrer dans la boutique'; }
+    finally { submit.disabled = false; submit.textContent = 'Entrer dans la bibliothèque'; }
   });
   document.getElementById('reg-cancel').addEventListener('click', hideForm);
   form.addEventListener('keydown', e => { if (e.key === 'Escape') hideForm(); });
 
   window.ShopScene.onChange(open => {
     inside.classList.toggle('open', open);
+    { const g = document.getElementById('shop-grid'); if (open) setTimeout(() => g.classList.add('ready'), 1800); else g.classList.remove('ready'); }
     inside.setAttribute('aria-hidden', open ? 'false' : 'true');
     if ('inert' in inside) inside.inert = !open;
     scene.setAttribute('aria-expanded', open ? 'true' : 'false');
-    btn.textContent = open ? 'Ressortir' : 'Entrer dans la boutique';
+    btn.textContent = open ? 'Ressortir' : 'Entrer dans la bibliothèque';
     btn.classList.toggle('btn-ghost', open); btn.classList.toggle('btn-accent', !open);
     if (open) { showWelcome(); setTimeout(() => inside.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), 650); }
   });
   if ('inert' in inside) inside.inert = true;
   btn.addEventListener('click', () => window.ShopScene.toggle());
 })();
-document.getElementById('shop-search').addEventListener('input', e => { shopQuery = e.target.value; renderShop(); });
+let shopSearchTimer = null;
+document.getElementById('shop-search').addEventListener('input', e => { shopQuery = e.target.value; clearTimeout(shopSearchTimer); shopSearchTimer = setTimeout(applyShopSearch, 160); });
 
 let resModalLastFocus = null;
 function openResource(id) {
@@ -1394,7 +1442,7 @@ async function openOrderView(token) {
       return;
     }
     if (o.status === 'FAILED') {
-      shell(`<div class="order-msg"><h3>Le paiement n'a pas abouti</h3><p>Aucun montant n'a été débité pour « ${escapeHtml(o.title)} ». Tu peux réessayer depuis la boutique.</p><button class="btn btn-accent" id="order-ok">Retour à la boutique</button></div>`);
+      shell(`<div class="order-msg"><h3>Le paiement n'a pas abouti</h3><p>Aucun montant n'a été débité pour « ${escapeHtml(o.title)} ». Tu peux réessayer depuis la bibliothèque.</p><button class="btn btn-accent" id="order-ok">Retour à la bibliothèque</button></div>`);
       document.getElementById('order-ok').addEventListener('click', () => { closeOrderView(); document.getElementById('boutique').scrollIntoView({ behavior: 'smooth' }); });
       return;
     }
@@ -1534,7 +1582,7 @@ async function loadOrders() {
   } catch (e) { list.innerHTML = `<p class="empty-state">${escapeHtml(e.message)}</p>`; }
 }
 
-/* ---------- Admin : boutique ---------- */
+/* ---------- Admin : bibliothèque ---------- */
 function renderResVideos() {
   const box = document.getElementById('res-videos-list');
   if (!box) return;
@@ -2022,7 +2070,7 @@ async function tryLogin() {
 document.getElementById('exit-admin').addEventListener('click', async () => {
   try { await api('/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
   window.__adminLoggedOut = true;
-  refreshShop(); // boutique fermée : les produits disparaissent dès la déconnexion
+  refreshShop(); // bibliothèque fermée : les produits disparaissent dès la déconnexion
   document.getElementById('admin-panel').classList.add('hidden');
   document.getElementById('admin-return').classList.add('hidden');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2034,8 +2082,8 @@ const ADMIN_TABS = {
   'parametres': ['Profil', 'Photo, identité, contact et réseaux sociaux.'],
   'projets-admin': ['Projets', 'Ajoute et modifie tes réalisations.'],
   'competences-admin': ['Compétences', 'Tes compétences et leurs vidéos de démo.'],
-  'boutique-admin': ['Boutique', 'Skins, templates, formations et compétences à vendre ou présenter.'],
-  'acces-boutique': ['Accès boutique', 'Ouvre ou ferme la boutique, et gère le code d’accès.'],
+  'boutique-admin': ['Bibliothèque', 'Skins, templates, formations et compétences à vendre ou présenter.'],
+  'acces-boutique': ['Accès bibliothèque', 'Ouvre ou ferme la bibliothèque, et gère le code d’accès.'],
   'commandes-admin': ['Commandes', 'Les achats réglés via SasPay.'],
   'paiement-admin': ['Paiement', 'Clés et réglages de ton agrégateur de paiement.'],
   'future-admin': ['Projets à venir', 'Aperçus, likes et sondages pour tes visiteurs.'],
@@ -2098,7 +2146,7 @@ async function loadOverviewStats() {
     const open = !panel.classList.contains('hidden');
     if (open) {
       wasAuthed = true; setAdminTab('apercu');
-      // L'admin connecté reçoit les liens des leçons verrouillées : on recharge la boutique.
+      // L'admin connecté reçoit les liens des leçons verrouillées : on recharge la bibliothèque.
       refreshShop().then(renderAdminResources);
     }
     document.body.style.overflow = open ? 'hidden' : (mobileMenu.classList.contains('open') ? 'hidden' : '');
@@ -2691,7 +2739,7 @@ function renderSkills() {
   observeReveals(list);
 }
 
-/* ---------- Boutique fermée : saisie du code ---------- */
+/* ---------- Bibliothèque fermée : saisie du code ---------- */
 async function refreshShop() {
   const [st, res] = await Promise.all([api('/shop-access').catch(() => shopState), api('/resources').catch(() => [])]);
   shopState = st; resources = res || [];
@@ -2708,7 +2756,7 @@ document.getElementById('shop-code-form').addEventListener('submit', async (e) =
     await api('/shop-access/unlock', { method: 'POST', body: JSON.stringify({ code }) });
     input.value = '';
     await refreshShop();
-    toast('Code accepté : la boutique est ouverte pour toi.');
+    toast('Code accepté : la bibliothèque est ouverte pour toi.');
     document.getElementById('boutique').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (ex) {
     err.textContent = ex.message; err.classList.remove('hidden');
@@ -2887,14 +2935,14 @@ skEl('sk-save').addEventListener('click', async () => {
 });
 renderSkVideos();
 
-/* ---------- Admin : accès boutique ---------- */
+/* ---------- Admin : accès bibliothèque ---------- */
 function renderShopAdmin(d) {
   const box = skEl('shop-state');
   box.classList.toggle('is-open', d.open); box.classList.toggle('is-closed', !d.open);
-  skEl('shop-state-label').textContent = d.open ? 'Boutique ouverte' : 'Boutique fermée';
+  skEl('shop-state-label').textContent = d.open ? 'Bibliothèque ouverte' : 'Bibliothèque fermée';
   skEl('shop-state-sub').textContent = d.open ? 'Tout le monde peut voir les produits et acheter.' : 'Seuls ceux qui ont le code peuvent entrer et acheter.';
   const t = skEl('shop-toggle');
-  t.textContent = d.open ? 'Fermer la boutique' : 'Ouvrir la boutique';
+  t.textContent = d.open ? 'Fermer la bibliothèque' : 'Ouvrir la bibliothèque';
   t.dataset.open = d.open ? '1' : '0';
   t.dataset.codeSet = d.codeSet ? '1' : '0';
   const badge = skEl('shop-code-badge');
@@ -2924,7 +2972,7 @@ skEl('shop-toggle').addEventListener('click', async () => {
   const t = skEl('shop-toggle');
   const closing = t.dataset.open === '1';
   if (closing && t.dataset.codeSet !== '1') {
-    if (!confirm('Aucun code d’accès n’est défini. En générer un maintenant puis fermer la boutique ?')) return;
+    if (!confirm('Aucun code d’accès n’est défini. En générer un maintenant puis fermer la bibliothèque ?')) return;
     const g = await putShop({ generate: true });
     if (!g) return;
     showNewCode(g.generatedCode);
@@ -2932,7 +2980,7 @@ skEl('shop-toggle').addEventListener('click', async () => {
   t.disabled = true;
   const d = await putShop({ open: !closing });
   t.disabled = false;
-  if (d) toast(d.open ? 'Boutique ouverte' : 'Boutique fermée');
+  if (d) toast(d.open ? 'Bibliothèque ouverte' : 'Bibliothèque fermée');
 });
 skEl('shop-code-generate').addEventListener('click', async () => {
   if (skEl('shop-code-badge').textContent === 'Défini' && !confirm('L’ancien code ne marchera plus et ceux qui l’ont utilisé seront déconnectés. Continuer ?')) return;
@@ -2954,7 +3002,7 @@ skEl('shop-pass-hours').addEventListener('change', (e) => { putShop({ passHours:
 skEl('shop-revoke').addEventListener('click', async () => {
   if (!confirm('Tous les visiteurs qui ont entré le code devront le saisir à nouveau. Continuer ?')) return;
   const d = await putShop({ revoke: true });
-  if (d) toast('Tout le monde a été déconnecté de la boutique');
+  if (d) toast('Tout le monde a été déconnecté de la bibliothèque');
 });
 
 
@@ -3042,7 +3090,7 @@ skEl('shop-revoke').addEventListener('click', async () => {
     upd();
   }
 
-  // 6. Code boutique refusé : le champ tremble.
+  // 6. Code bibliothèque refusé : le champ tremble.
   const codeErr = document.getElementById('shop-code-error');
   if (codeErr && !reduce) {
     new MutationObserver(() => {
