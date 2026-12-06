@@ -5,6 +5,18 @@ const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const defaultSettings = require('./default-settings');
 
+// Les 8 compétences qui étaient écrites en dur dans index.html avant l'onglet admin « Compétences ».
+const defaultSkills = [
+  { title: 'HTML5', description: 'Structure sémantique, formulaires, accessibilité et organisation propre du contenu.' },
+  { title: 'CSS3', description: 'Flexbox, Grid, responsive design, animations, transitions et interfaces modernes.' },
+  { title: 'JavaScript', description: 'Interactions, DOM, événements, logique frontend et fonctionnalités dynamiques.' },
+  { title: 'Responsive Design', description: 'Interfaces adaptées aux smartphones, tablettes et desktops.' },
+  { title: 'UI Implementation', description: 'Transformation de designs en interfaces web fonctionnelles.' },
+  { title: 'Web Performance', description: 'Optimisation du chargement, des images, du CSS et du JavaScript.' },
+  { title: 'Git / GitHub', description: 'Gestion et organisation du code.' },
+  { title: 'Déploiement', description: 'Mise en ligne de projets web avec des plateformes adaptées.' }
+];
+
 if (!process.env.DATABASE_URL) {
   console.error('ERREUR: la variable d\'environnement DATABASE_URL est manquante.');
 }
@@ -44,6 +56,18 @@ async function init() {
   if (settingsRes.rowCount === 0) {
     await pool.query('INSERT INTO settings (id, data) VALUES (1, $1)', [defaultSettings]);
     console.log('Paramètres du site initialisés avec les valeurs par défaut.');
+  }
+
+  // Compétences par défaut (une seule fois : si tu les supprimes toutes, elles ne reviennent pas).
+  const seeded = await pool.query("SELECT 1 FROM app_meta WHERE key = 'skills_seeded'");
+  if (seeded.rowCount === 0) {
+    const count = await pool.query('SELECT COUNT(*)::int AS n FROM skills');
+    if (count.rows[0].n === 0) {
+      for (const [i, sk] of defaultSkills.entries()) {
+        await pool.query('INSERT INTO skills (title, description, sort_order) VALUES ($1, $2, $3)', [sk.title, sk.description, i]);
+      }
+    }
+    await pool.query("INSERT INTO app_meta (key, value) VALUES ('skills_seeded', 'true'::jsonb) ON CONFLICT (key) DO NOTHING");
   }
 
   // Migration : les projets créés avant l'ajout des galeries multi-photos

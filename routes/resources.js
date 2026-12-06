@@ -9,6 +9,7 @@ const cloud = require('../utils/cloudinary');
 const crypto = require('crypto');
 const { ADMIN_COOKIE_NAME } = require('../utils/cookies');
 
+const shopAccess = require('../utils/shop-access');
 const router = express.Router();
 const MAX_VIDEOS = 40;
 
@@ -115,8 +116,10 @@ function format(r, admin) {
 
 router.get('/', async (req, res) => {
   try {
+    // Boutique fermée : aucun produit n'est envoyé sans le code d'ouverture (ou session admin).
+    res.set('Cache-Control', 'private, no-store');
+    if (!(await shopAccess.hasAccess(req))) return res.json([]);
     const result = await pool.query('SELECT * FROM resources ORDER BY featured DESC, created_at DESC');
-    res.set('Cache-Control', 'no-cache');
     const admin = isAdmin(req);
     res.json(result.rows.map(r => format(r, admin)));
   } catch (e) {

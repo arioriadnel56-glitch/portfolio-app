@@ -954,6 +954,8 @@ function hidePreloader() {
    Boutique : skins, ressources, compétences
    ========================================================================== */
 let resources = [];
+let skills = [];
+let shopState = null; // { open, unlocked } — boutique fermée sans code = rien n'est affiché
 let shopFilter = 'Tous';
 let shopQuery = '';
 
@@ -973,12 +975,19 @@ function shopWhatsappLink(r) {
 
 function renderShop() {
   const section = document.getElementById('boutique');
+  // Boutique fermée et pas de code saisi : on montre seulement le panneau « Fermée ».
+  const locked = !!(shopState && !shopState.unlocked);
   const has = resources.length > 0;
-  section.classList.toggle('hidden', !has);
-  document.getElementById('nav-boutique').classList.toggle('hidden', !has);
-  document.getElementById('m-boutique').classList.toggle('hidden', !has);
-  setCount('boutique', resources.length);
-  if (!has) return;
+  section.classList.toggle('hidden', !has && !locked);
+  document.getElementById('nav-boutique').classList.toggle('hidden', !has && !locked);
+  document.getElementById('m-boutique').classList.toggle('hidden', !has && !locked);
+  const a = document.getElementById('nav-count-boutique'), b = document.getElementById('m-count-boutique');
+  if (locked) { if (a) a.textContent = '[fermée]'; if (b) b.textContent = '[fermée]'; } else setCount('boutique', resources.length);
+  document.getElementById('shop-locked').classList.toggle('hidden', !locked);
+  ['shop-scene', 'shop-inside'].forEach(id => document.getElementById(id).classList.toggle('hidden', locked));
+  document.querySelector('#boutique .shop-enter').classList.toggle('hidden', locked);
+  if (locked) document.getElementById('shop-register').classList.add('hidden');
+  if (!has || locked) return;
 
   const cats = ['Tous', ...Array.from(new Set(resources.map(r => r.category).filter(Boolean)))];
   if (!cats.includes(shopFilter)) shopFilter = 'Tous';
@@ -1817,13 +1826,17 @@ function renderAdminResources() {
 
 async function init() {
   try {
-    const [settingsData, projectsData, reviewsData, futureData, resourcesData] = await Promise.all([
+    const [settingsData, projectsData, reviewsData, futureData, resourcesData, skillsData, shopData] = await Promise.all([
       api('/settings'),
       api('/projects'),
       api('/reviews'),
       api('/future-projects'),
-      api('/resources').catch(() => [])
+      api('/resources').catch(() => []),
+      api('/skills').catch(() => []),
+      api('/shop-access').catch(() => null)
     ]);
+    skills = skillsData || [];
+    shopState = shopData;
     siteContent = settingsData || {};
     projects = projectsData || [];
     reviews = reviewsData || [];
@@ -1839,6 +1852,8 @@ async function init() {
   renderReviews();
   renderFutureProjects();
   renderShop();
+  renderSkills();
+  renderAdminSkills();
   renderAdminResources();
   renderResGallery();
   renderResVideos();
@@ -2000,6 +2015,7 @@ async function tryLogin() {
 document.getElementById('exit-admin').addEventListener('click', async () => {
   try { await api('/auth/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
   window.__adminLoggedOut = true;
+  refreshShop(); // boutique fermée : les produits disparaissent dès la déconnexion
   document.getElementById('admin-panel').classList.add('hidden');
   document.getElementById('admin-return').classList.add('hidden');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2010,7 +2026,9 @@ const ADMIN_TABS = {
   'apercu': ['Aperçu', 'Résumé de ton portfolio.'],
   'parametres': ['Profil', 'Photo, identité, contact et réseaux sociaux.'],
   'projets-admin': ['Projets', 'Ajoute et modifie tes réalisations.'],
+  'competences-admin': ['Compétences', 'Tes compétences et leurs vidéos de démo.'],
   'boutique-admin': ['Boutique', 'Skins, templates, formations et compétences à vendre ou présenter.'],
+  'acces-boutique': ['Accès boutique', 'Ouvre ou ferme la boutique, et gère le code d’accès.'],
   'commandes-admin': ['Commandes', 'Les achats réglés via SasPay.'],
   'paiement-admin': ['Paiement', 'Clés et réglages de ton agrégateur de paiement.'],
   'future-admin': ['Projets à venir', 'Aperçus, likes et sondages pour tes visiteurs.'],
@@ -2032,6 +2050,7 @@ function setAdminTab(name) {
   if (name === 'apercu') loadOverviewStats();
   if (name === 'commandes-admin') loadOrders();
   if (name === 'paiement-admin') loadPaymentSettings();
+  if (name === 'acces-boutique') loadShopAdmin();
 }
 document.querySelectorAll('.admin-tab').forEach(tab => tab.addEventListener('click', () => setAdminTab(tab.dataset.tab)));
 document.addEventListener('click', e => {
@@ -2073,7 +2092,7 @@ async function loadOverviewStats() {
     if (open) {
       wasAuthed = true; setAdminTab('apercu');
       // L'admin connecté reçoit les liens des leçons verrouillées : on recharge la boutique.
-      api('/resources').then(d => { resources = d || []; renderShop(); renderAdminResources(); }).catch(() => {});
+      refreshShop().then(renderAdminResources);
     }
     document.body.style.overflow = open ? 'hidden' : (mobileMenu.classList.contains('open') ? 'hidden' : '');
     back.classList.toggle('hidden', open || !wasAuthed || window.__adminLoggedOut === true);
@@ -2586,3 +2605,318 @@ document.getElementById('future-save-btn').addEventListener('click', async () =>
   }
 });
 document.getElementById('future-cancel-edit').addEventListener('click', resetFutureForm);
+
+
+/* ---------- Compétences (section publique) ---------- */
+const isCloudinaryVideo = (url) => /^https:\/\/res\.cloudinary\.com\/[\w-]+\/video\/upload\//.test(url || '');
+// Image d'aperçu d'une vidéo Cloudinary : la 1re seconde, au format jpg (générée par Cloudinary).
+const cloudinaryPoster = (url) => url.replace('/video/upload/', '/video/upload/so_1,w_800,c_limit/').replace(/\.(mp4|mov|webm|m4v)(\?.*)?$/i, '.jpg');
+
+function skillVideoThumb(v) {
+  const yt = youtubeId(v.url);
+  if (yt) return `<img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy" decoding="async">`;
+  if (toEmbedUrl(v.url).iframe) return '<span class="skill-video-ph" aria-hidden="true"></span>'; // Vimeo : pas de miniature autorisée
+  const poster = isCloudinaryVideo(v.url) ? ` poster="${escapeHtml(cloudinaryPoster(v.url))}"` : '';
+  return `<video src="${escapeHtml(v.url)}#t=0.1" muted loop playsinline preload="metadata"${poster}></video>`;
+}
+
+function renderSkills() {
+  setCount('competences', skills.length);
+  const list = document.getElementById('skills-list');
+  if (!list) return;
+  if (!skills.length) { list.innerHTML = '<p class="empty-state">Aucune compétence publiée pour le moment.</p>'; return; }
+  list.innerHTML = skills.map(sk => {
+    const vids = sk.videos || [];
+    const media = vids.length ? `
+      <button type="button" class="skill-video" data-skill-video="${sk.id}" data-i="0" aria-label="Voir la démo vidéo : ${escapeHtml(vids[0].title || sk.title)}">
+        ${skillVideoThumb(vids[0])}
+        <span class="skill-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+        ${vids.length > 1 ? `<span class="skill-video-count">${vids.length} démos</span>` : ''}
+      </button>
+      ${vids.length > 1 ? `<div class="skill-video-more">${vids.slice(1).map((v, i) => `<button type="button" class="skill-chip" data-skill-video="${sk.id}" data-i="${i + 1}">▶ ${escapeHtml(v.title || 'Démo ' + (i + 2))}</button>`).join('')}</div>` : ''}` : '';
+    return `
+    <div class="skill-card reveal ${vids.length ? 'has-demo' : ''}">
+      ${media}
+      ${sk.category ? `<span class="tag">${escapeHtml(sk.category)}</span>` : ''}
+      <h4>${escapeHtml(sk.title)}</h4>
+      ${sk.description ? `<p>${escapeHtml(sk.description)}</p>` : ''}
+    </div>`;
+  }).join('');
+  list.querySelectorAll('[data-skill-video]').forEach(b => b.addEventListener('click', () => {
+    const sk = skills.find(x => x.id === parseInt(b.dataset.skillVideo, 10));
+    if (sk) openMediaLightbox(sk.videos.map(v => ({ type: 'video', src: v.url })), parseInt(b.dataset.i, 10));
+  }));
+  // Aperçu animé au survol (vidéos directes uniquement ; rien ne se lance tout seul sur mobile).
+  list.querySelectorAll('.skill-video video').forEach(vid => {
+    const btn = vid.closest('.skill-video');
+    btn.addEventListener('mouseenter', () => { vid.play().catch(() => {}); });
+    btn.addEventListener('mouseleave', () => { vid.pause(); });
+  });
+  observeReveals(list);
+}
+
+/* ---------- Boutique fermée : saisie du code ---------- */
+async function refreshShop() {
+  const [st, res] = await Promise.all([api('/shop-access').catch(() => shopState), api('/resources').catch(() => [])]);
+  shopState = st; resources = res || [];
+  renderShop();
+}
+document.getElementById('shop-code-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('shop-code'), err = document.getElementById('shop-code-error'), btn = document.getElementById('shop-code-submit');
+  err.classList.add('hidden');
+  const code = input.value.trim();
+  if (!code) { input.focus(); return; }
+  btn.disabled = true; btn.textContent = 'Vérification…';
+  try {
+    await api('/shop-access/unlock', { method: 'POST', body: JSON.stringify({ code }) });
+    input.value = '';
+    await refreshShop();
+    toast('Code accepté : la boutique est ouverte pour toi.');
+    document.getElementById('boutique').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (ex) {
+    err.textContent = ex.message; err.classList.remove('hidden');
+    input.select();
+  } finally { btn.disabled = false; btn.textContent = 'Ouvrir'; }
+});
+
+/* ---------- Admin : compétences ---------- */
+let editingSkillId = null;
+let skVideos = [];
+const skEl = (id) => document.getElementById(id);
+
+function renderSkVideos() {
+  const box = skEl('sk-videos-list');
+  box.innerHTML = skVideos.length ? skVideos.map((v, i) => `
+    <div class="lesson-edit" data-i="${i}">
+      <span class="lesson-n">${String(i + 1).padStart(2, '0')}</span>
+      <div class="lesson-fields">
+        <input data-f="title" value="${escapeHtml(v.title)}" placeholder="Titre de la démo (ex: Logo animé — client X)" maxlength="200" aria-label="Titre de la vidéo ${i + 1}">
+        ${v.publicId
+          ? `<span class="sk-uploaded">✓ Fichier envoyé · <a href="${escapeHtml(v.url)}" target="_blank" rel="noopener">voir</a></span>`
+          : `<input data-f="url" value="${escapeHtml(v.url)}" placeholder="https://youtu.be/… ou https://…/demo.mp4" aria-label="Lien de la vidéo ${i + 1}">`}
+      </div>
+      <div class="lesson-tools">
+        <button type="button" class="link-btn" data-move="-1" aria-label="Monter" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="link-btn" data-move="1" aria-label="Descendre" ${i === skVideos.length - 1 ? 'disabled' : ''}>↓</button>
+        <button type="button" class="link-btn danger" data-rm aria-label="Retirer">×</button>
+      </div>
+    </div>`).join('') : '<p class="admin-hint">Aucune vidéo pour cette compétence.</p>';
+  box.querySelectorAll('.lesson-edit').forEach(row => {
+    const i = parseInt(row.dataset.i, 10);
+    row.querySelectorAll('[data-f]').forEach(inp => inp.addEventListener('input', () => { skVideos[i][inp.dataset.f] = inp.value; }));
+    row.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => {
+      const j = i + parseInt(b.dataset.move, 10);
+      if (j < 0 || j >= skVideos.length) return;
+      [skVideos[i], skVideos[j]] = [skVideos[j], skVideos[i]];
+      renderSkVideos();
+    }));
+    row.querySelector('[data-rm]').addEventListener('click', () => { skVideos.splice(i, 1); renderSkVideos(); });
+  });
+}
+
+function resetSkillForm() {
+  editingSkillId = null; skVideos = [];
+  ['sk-title', 'sk-category', 'sk-desc'].forEach(id => { skEl(id).value = ''; });
+  skEl('sk-form-heading').textContent = 'Ajouter une compétence';
+  skEl('sk-save').textContent = 'Ajouter la compétence';
+  skEl('sk-cancel').classList.add('hidden');
+  skEl('sk-error').classList.add('hidden');
+  renderSkVideos();
+}
+
+function renderAdminSkills() {
+  const list = skEl('admin-skills-list');
+  if (!list) return;
+  if (!skills.length) { list.innerHTML = '<p class="empty-state">Aucune compétence pour l’instant.</p>'; return; }
+  list.innerHTML = skills.map((sk, i) => `
+    <div class="admin-list-item">
+      <div class="admin-thumb ph">${(sk.videos || []).length ? '▶' : escapeHtml((sk.title || '?').charAt(0))}</div>
+      <div class="info"><strong>${escapeHtml(sk.title)}</strong><span>${escapeHtml(sk.category || 'Sans catégorie')} · ${(sk.videos || []).length} vidéo${(sk.videos || []).length > 1 ? 's' : ''}</span></div>
+      <div class="admin-actions-inline">
+        <button class="link-btn" data-sk-move="-1" data-i="${i}" aria-label="Monter" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="link-btn" data-sk-move="1" data-i="${i}" aria-label="Descendre" ${i === skills.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="link-btn" data-sk-edit="${sk.id}">Modifier</button>
+        <button class="link-btn danger" data-sk-del="${sk.id}">Supprimer</button>
+      </div>
+    </div>`).join('');
+  list.querySelectorAll('[data-sk-move]').forEach(b => b.addEventListener('click', async () => {
+    const i = parseInt(b.dataset.i, 10), j = i + parseInt(b.dataset.skMove, 10);
+    if (j < 0 || j >= skills.length) return;
+    [skills[i], skills[j]] = [skills[j], skills[i]];
+    renderAdminSkills(); renderSkills();
+    try { await api('/skills/order', { method: 'PUT', body: JSON.stringify({ ids: skills.map(s => s.id) }) }); }
+    catch (e) { toast(e.message); }
+  }));
+  list.querySelectorAll('[data-sk-edit]').forEach(b => b.addEventListener('click', () => {
+    const sk = skills.find(x => x.id === parseInt(b.dataset.skEdit, 10));
+    if (!sk) return;
+    editingSkillId = sk.id;
+    skVideos = (sk.videos || []).map(v => ({ ...v }));
+    skEl('sk-title').value = sk.title; skEl('sk-category').value = sk.category; skEl('sk-desc').value = sk.description;
+    skEl('sk-form-heading').textContent = 'Modifier la compétence';
+    skEl('sk-save').textContent = 'Enregistrer les modifications';
+    skEl('sk-cancel').classList.remove('hidden');
+    renderSkVideos();
+    skEl('sk-form-heading').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+  list.querySelectorAll('[data-sk-del]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Supprimer cette compétence et ses vidéos ?')) return;
+    try {
+      await api('/skills/' + b.dataset.skDel, { method: 'DELETE' });
+      skills = skills.filter(s => s.id !== parseInt(b.dataset.skDel, 10));
+      if (editingSkillId === parseInt(b.dataset.skDel, 10)) resetSkillForm();
+      renderSkills(); renderAdminSkills(); toast('Compétence supprimée');
+    } catch (e) { toast(e.message); }
+  }));
+}
+
+skEl('sk-add-link').addEventListener('click', () => {
+  if (skVideos.length >= 8) { toast('Maximum 8 vidéos par compétence.'); return; }
+  skVideos.push({ title: '', url: '' });
+  renderSkVideos();
+  const urls = document.querySelectorAll('#sk-videos-list input[data-f="url"]');
+  if (urls.length) urls[urls.length - 1].focus();
+});
+
+// Envoi direct navigateur → Cloudinary (découpé en morceaux de 20 Mo au-delà, chacun réessayé 3 fois).
+async function uploadSkillVideo(f, onPercent) {
+  const s = await api('/skills/videos/sign', { method: 'POST', body: JSON.stringify({ name: f.name, size: f.size }) });
+  const uploadId = Date.now().toString(36) + Math.random().toString(36).slice(2);
+  let last = null;
+  for (let start = 0; start < f.size; start += UPLOAD_CHUNK) {
+    const end = Math.min(start + UPLOAD_CHUNK, f.size);
+    const chunked = f.size > UPLOAD_CHUNK;
+    for (let attempt = 1; ; attempt++) {
+      const form = new FormData();
+      form.append('api_key', s.apiKey); form.append('timestamp', s.timestamp); form.append('signature', s.signature);
+      form.append('type', s.type); form.append('public_id', s.publicId);
+      form.append('file', f.slice(start, end), f.name);
+      const headers = chunked ? { 'X-Unique-Upload-Id': uploadId, 'Content-Range': `bytes ${start}-${end - 1}/${f.size}` } : {};
+      try {
+        last = await cloudinaryRequest(s.uploadUrl, form, headers, (loaded) => onPercent(Math.min(99, Math.floor(((start + loaded) / f.size) * 100))));
+        break;
+      } catch (err) { if (!err.network || attempt >= 3) throw err; }
+    }
+  }
+  if (!last || !last.secure_url) throw new Error('Cloudinary n’a pas confirmé l’envoi. Réessaie.');
+  onPercent(100);
+  return { url: last.secure_url, publicId: s.publicId };
+}
+
+skEl('sk-upload-btn').addEventListener('click', () => {
+  if (skVideos.length >= 8) { toast('Maximum 8 vidéos par compétence.'); return; }
+  skEl('sk-video-input').click();
+});
+skEl('sk-video-input').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (!f.size) { toast('Ce fichier est vide.'); return; }
+  const btn = skEl('sk-upload-btn'), save = skEl('sk-save');
+  btn.disabled = true; save.disabled = true;
+  try {
+    const out = await uploadSkillVideo(f, (p) => { btn.textContent = `Envoi… ${p} %`; });
+    skVideos.push({ title: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 200), url: out.url, publicId: out.publicId });
+    renderSkVideos();
+    toast('Vidéo envoyée. Pense à enregistrer la compétence.');
+  } catch (err) { toast(err.message); }
+  finally { btn.disabled = false; save.disabled = false; btn.textContent = '⇪ Envoyer une vidéo'; }
+});
+
+skEl('sk-cancel').addEventListener('click', resetSkillForm);
+skEl('sk-save').addEventListener('click', async () => {
+  const err = skEl('sk-error'), btn = skEl('sk-save');
+  err.classList.add('hidden');
+  const payload = {
+    title: skEl('sk-title').value.trim(),
+    category: skEl('sk-category').value.trim(),
+    description: skEl('sk-desc').value.trim(),
+    videos: skVideos.map(v => ({ title: (v.title || '').trim(), url: (v.url || '').trim(), ...(v.publicId ? { publicId: v.publicId } : {}) })).filter(v => v.url)
+  };
+  const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); };
+  if (!payload.title) { skEl('sk-title').focus(); return fail('Donne un nom à la compétence.'); }
+  if (payload.videos.some(v => !/^https?:\/\//i.test(v.url))) return fail('Chaque lien vidéo doit commencer par https://');
+  btn.disabled = true;
+  try {
+    const saved = editingSkillId
+      ? await api('/skills/' + editingSkillId, { method: 'PUT', body: JSON.stringify(payload) })
+      : await api('/skills', { method: 'POST', body: JSON.stringify(payload) });
+    const i = skills.findIndex(s => s.id === saved.id);
+    if (i >= 0) skills[i] = saved; else skills.push(saved);
+    toast(editingSkillId ? 'Compétence mise à jour' : 'Compétence ajoutée');
+    resetSkillForm(); renderSkills(); renderAdminSkills();
+  } catch (e) { fail(e.message); }
+  finally { btn.disabled = false; }
+});
+renderSkVideos();
+
+/* ---------- Admin : accès boutique ---------- */
+function renderShopAdmin(d) {
+  const box = skEl('shop-state');
+  box.classList.toggle('is-open', d.open); box.classList.toggle('is-closed', !d.open);
+  skEl('shop-state-label').textContent = d.open ? 'Boutique ouverte' : 'Boutique fermée';
+  skEl('shop-state-sub').textContent = d.open ? 'Tout le monde peut voir les produits et acheter.' : 'Seuls ceux qui ont le code peuvent entrer et acheter.';
+  const t = skEl('shop-toggle');
+  t.textContent = d.open ? 'Fermer la boutique' : 'Ouvrir la boutique';
+  t.dataset.open = d.open ? '1' : '0';
+  t.dataset.codeSet = d.codeSet ? '1' : '0';
+  const badge = skEl('shop-code-badge');
+  badge.textContent = d.codeSet ? 'Défini' : 'Aucun code';
+  badge.style.marginLeft = '8px';
+  if (d.passHours) skEl('shop-pass-hours').value = String(d.passHours);
+}
+async function loadShopAdmin() {
+  try { renderShopAdmin(await api('/shop-access/admin')); }
+  catch (e) { toast(e.message); }
+}
+async function putShop(body) {
+  const err = skEl('shop-admin-error');
+  err.classList.add('hidden');
+  try {
+    const d = await api('/shop-access/admin', { method: 'PUT', body: JSON.stringify(body) });
+    renderShopAdmin(d);
+    refreshShop();
+    return d;
+  } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); return null; }
+}
+function showNewCode(code) {
+  skEl('shop-code-value').textContent = code;
+  skEl('shop-code-new').classList.remove('hidden');
+}
+skEl('shop-toggle').addEventListener('click', async () => {
+  const t = skEl('shop-toggle');
+  const closing = t.dataset.open === '1';
+  if (closing && t.dataset.codeSet !== '1') {
+    if (!confirm('Aucun code d’accès n’est défini. En générer un maintenant puis fermer la boutique ?')) return;
+    const g = await putShop({ generate: true });
+    if (!g) return;
+    showNewCode(g.generatedCode);
+  }
+  t.disabled = true;
+  const d = await putShop({ open: !closing });
+  t.disabled = false;
+  if (d) toast(d.open ? 'Boutique ouverte' : 'Boutique fermée');
+});
+skEl('shop-code-generate').addEventListener('click', async () => {
+  if (skEl('shop-code-badge').textContent === 'Défini' && !confirm('L’ancien code ne marchera plus et ceux qui l’ont utilisé seront déconnectés. Continuer ?')) return;
+  const d = await putShop({ generate: true });
+  if (d) { showNewCode(d.generatedCode); toast('Nouveau code créé : note-le !'); }
+});
+skEl('shop-code-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(skEl('shop-code-value').textContent); toast('Code copié'); }
+  catch (e) { toast('Copie impossible : sélectionne le code à la main.'); }
+});
+skEl('shop-code-save').addEventListener('click', async () => {
+  const inp = skEl('shop-code-custom');
+  const code = inp.value.trim();
+  if (!code) { inp.focus(); return; }
+  const d = await putShop({ code });
+  if (d) { inp.value = ''; showNewCode(code.toUpperCase()); toast('Code enregistré'); }
+});
+skEl('shop-pass-hours').addEventListener('change', (e) => { putShop({ passHours: Number(e.target.value) }).then(d => d && toast('Durée enregistrée')); });
+skEl('shop-revoke').addEventListener('click', async () => {
+  if (!confirm('Tous les visiteurs qui ont entré le code devront le saisir à nouveau. Continuer ?')) return;
+  const d = await putShop({ revoke: true });
+  if (d) toast('Tout le monde a été déconnecté de la boutique');
+});

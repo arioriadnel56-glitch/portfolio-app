@@ -8,6 +8,7 @@ const saspay = require('../utils/saspay');
 const { sendMail } = require('../utils/mail');
 const { MAX_SHORT, trimTo, isValidEmail } = require('../utils/validate');
 
+const shopAccess = require('../utils/shop-access');
 const router = express.Router();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -126,6 +127,7 @@ router.post('/', async (req, res) => {
   if (!/^\d+$/.test(String(body.resourceId))) return res.status(400).json({ error: 'Ressource invalide.' });
 
   try {
+    if (!(await shopAccess.hasAccess(req))) return res.status(403).json({ error: 'La boutique est fermée. Entre le code d’accès pour commander.', shopClosed: true });
     const r = await pool.query('SELECT id, title, price, currency, buy_url, pricing_type FROM resources WHERE id=$1', [body.resourceId]);
     const resource = r.rows[0];
     if (!resource) return res.status(404).json({ error: 'Cette ressource n’est pas à vendre.' });

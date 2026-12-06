@@ -54,6 +54,29 @@ Toutes ces données sont stockées dans PostgreSQL — elles persistent réellem
 et sont visibles par tous les visiteurs, contrairement à une version purement
 côté navigateur.
 
+
+## Compétences (onglet admin « Compétences »)
+
+- Ajoute, modifie, supprime et réordonne (↑ ↓) les compétences affichées dans « Mes compétences ».
+  Les 8 compétences d'origine sont reprises automatiquement au premier démarrage.
+- Chaque compétence peut avoir jusqu'à 8 **vidéos de démo** (motion design, animations…) :
+  * un lien YouTube, Vimeo ou fichier `.mp4` ;
+  * ou **Envoyer une vidéo** (MP4, MOV, WEBM) : le fichier part directement de ton navigateur vers
+    Cloudinary (nécessite `CLOUDINARY_URL`, déjà utilisée pour la boutique). Une vidéo retirée ou une
+    compétence supprimée est aussi supprimée de Cloudinary.
+- Une compétence avec vidéo s'affiche en grand sur le site ; un clic ouvre la vidéo en plein écran.
+
+## Fermer la boutique (onglet admin « Accès boutique »)
+
+- **Ouverte** : comportement normal. **Fermée** : le serveur n'envoie plus aucun produit et refuse
+  toute commande, sauf pour toi (connecté en admin) et pour ceux qui saisissent le **code d'accès**.
+- **Générer un code fort** crée un code de 12 caractères (ex : `K7PM-4QXR-9MZT`) affiché une seule
+  fois : le serveur ne garde qu'une empreinte bcrypt. Tu peux aussi choisir ton propre code (6+ caractères).
+- Un code juste donne un accès temporaire à ce navigateur (1 h à 7 jours, réglable). Changer le code
+  ou « Déconnecter tous les visiteurs » retire l'accès à tout le monde.
+- 8 essais de code maximum par quart d'heure et par connexion.
+- Les acheteurs qui ont déjà payé gardent l'accès à leurs fichiers même boutique fermée.
+
 ## Connexion par Face ID / empreinte (passkey)
 
 En plus du mot de passe, tu peux te connecter à l'admin avec Face ID, Touch ID,

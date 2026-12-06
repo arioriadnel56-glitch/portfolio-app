@@ -39,7 +39,7 @@
       <a href="#boutique" id="nav-boutique" class="hidden">Boutique<b id="nav-count-boutique">[0]</b></a>
       <a href="#prochains-projets">À venir<b id="nav-count-future">[0]</b></a>
       <a href="#services">Services<b>[6]</b></a>
-      <a href="#competences">Compétences<b>[8]</b></a>
+      <a href="#competences">Compétences<b id="nav-count-competences">[0]</b></a>
       <a href="#avis">Avis<b id="nav-count-avis">[0]</b></a>
       <a href="#contact">Contact</a>
     </div>
@@ -61,7 +61,7 @@
   <a href="#boutique" id="m-boutique" class="hidden">Boutique <span id="m-count-boutique">[0]</span></a>
   <a href="#prochains-projets">À venir <span id="m-count-future">[0]</span></a>
   <a href="#services">Services <span>[6]</span></a>
-  <a href="#competences">Compétences <span>[8]</span></a>
+  <a href="#competences">Compétences <span id="m-count-competences">[0]</span></a>
   <a href="#avis">Avis <span id="m-count-avis">[0]</span></a>
   <a href="#contact">Contact</a>
   <a href="#contact" class="btn btn-accent">Collaborons</a>
@@ -129,6 +129,18 @@
     <p class="eyebrow reveal">Boutique</p>
     <h2 class="section-title reveal">Skins, ressources & compétences</h2>
     <p class="section-lead reveal">Pousse la porte : tous mes produits sont rangés par rayons. Cherche, filtre, puis commande directement.</p>
+    <div class="shop-locked hidden" id="shop-locked">
+      <div class="shop-locked-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+      <h3>La boutique est fermée pour le moment</h3>
+      <p>Tu as reçu un code d’accès ? Entre-le pour ouvrir la porte.</p>
+      <form class="shop-code-form" id="shop-code-form" novalidate>
+        <label class="sr-only" for="shop-code">Code d’accès</label>
+        <input id="shop-code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="64" placeholder="XXXX-XXXX-XXXX" required>
+        <button class="btn btn-accent" type="submit" id="shop-code-submit">Ouvrir</button>
+      </form>
+      <p class="form-error hidden" id="shop-code-error" role="alert"></p>
+      <p class="shop-locked-foot">Pas de code ? <a href="#contact">Contacte-moi</a> pour savoir quand elle rouvre.</p>
+    </div>
     <div class="shop-scene" id="shop-scene" tabindex="0" role="button" aria-expanded="false" aria-controls="shop-inside"
          aria-label="Boutique en isométrie : clique sur la porte pour entrer et voir tous les produits"></div>
     <div class="shop-enter">
@@ -178,16 +190,8 @@
   <div class="wrap">
     <p class="eyebrow reveal">Compétences</p>
     <h2 class="section-title reveal">Mes compétences</h2>
-    <div class="skills-grid">
-      <div class="skill-card reveal"><h4>HTML5</h4><p>Structure sémantique, formulaires, accessibilité et organisation propre du contenu.</p></div>
-      <div class="skill-card reveal"><h4>CSS3</h4><p>Flexbox, Grid, responsive design, animations, transitions et interfaces modernes.</p></div>
-      <div class="skill-card reveal"><h4>JavaScript</h4><p>Interactions, DOM, événements, logique frontend et fonctionnalités dynamiques.</p></div>
-      <div class="skill-card reveal"><h4>Responsive Design</h4><p>Interfaces adaptées aux smartphones, tablettes et desktops.</p></div>
-      <div class="skill-card reveal"><h4>UI Implementation</h4><p>Transformation de designs en interfaces web fonctionnelles.</p></div>
-      <div class="skill-card reveal"><h4>Web Performance</h4><p>Optimisation du chargement, des images, du CSS et du JavaScript.</p></div>
-      <div class="skill-card reveal"><h4>Git / GitHub</h4><p>Gestion et organisation du code.</p></div>
-      <div class="skill-card reveal"><h4>Déploiement</h4><p>Mise en ligne de projets web avec des plateformes adaptées.</p></div>
-    </div>
+    <p class="section-lead reveal">Ce que je maîtrise, avec des démos en vidéo quand il y en a : clique sur une vidéo pour la voir en grand.</p>
+    <div class="skills-grid" id="skills-list"><p class="loading-inline">Chargement des compétences…</p></div>
   </div>
 </section>
 
@@ -360,7 +364,7 @@
   <div class="admin-shell">
     <aside class="admin-side">
       <div class="admin-brand">adnel<i>.</i><span class="mono">admin</span></div>
-      <nav class="admin-nav" aria-label="Sections de l'admin"><button class="admin-tab active" data-tab="apercu" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Aperçu</span></button><button class="admin-tab" data-tab="parametres" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></button><button class="admin-tab" data-tab="projets-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6M8 21h8"/></svg><span>Projets</span></button><button class="admin-tab" data-tab="boutique-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1.2 12.1a2 2 0 0 1-2 1.9H7.2a2 2 0 0 1-2-1.9zM8 7a4 4 0 0 1 8 0"/></svg><span>Boutique</span></button><button class="admin-tab" data-tab="commandes-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Commandes</span></button><button class="admin-tab" data-tab="paiement-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg><span>Paiement</span></button><button class="admin-tab" data-tab="future-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>À venir</span></button><button class="admin-tab" data-tab="avis-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Avis</span></button><button class="admin-tab" data-tab="stats" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Statistiques</span></button><button class="admin-tab" data-tab="securite" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Sécurité</span></button></nav>
+      <nav class="admin-nav" aria-label="Sections de l'admin"><button class="admin-tab active" data-tab="apercu" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Aperçu</span></button><button class="admin-tab" data-tab="parametres" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profil</span></button><button class="admin-tab" data-tab="projets-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6M8 21h8"/></svg><span>Projets</span></button><button class="admin-tab" data-tab="competences-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Compétences</span></button><button class="admin-tab" data-tab="boutique-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1.2 12.1a2 2 0 0 1-2 1.9H7.2a2 2 0 0 1-2-1.9zM8 7a4 4 0 0 1 8 0"/></svg><span>Boutique</span></button><button class="admin-tab" data-tab="acces-boutique" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Accès boutique</span></button><button class="admin-tab" data-tab="commandes-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Commandes</span></button><button class="admin-tab" data-tab="paiement-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg><span>Paiement</span></button><button class="admin-tab" data-tab="future-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>À venir</span></button><button class="admin-tab" data-tab="avis-admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Avis</span></button><button class="admin-tab" data-tab="stats" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Statistiques</span></button><button class="admin-tab" data-tab="securite" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Sécurité</span></button></nav>
       <div class="admin-side-foot">
         <button type="button" class="admin-foot-btn" id="admin-view-site"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>Voir le site</span></button>
         <button type="button" class="admin-foot-btn danger" id="exit-admin"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>Déconnexion</span></button>
@@ -529,6 +533,64 @@
         </div>
       </div>
       <div class="admin-card"><h4>Ressources publiées</h4><div id="admin-resources-list"></div></div>
+    </div>
+
+    <div class="admin-section" id="tab-competences-admin">
+      <div class="admin-card">
+        <h4 id="sk-form-heading">Ajouter une compétence</h4>
+        <p class="admin-hint">Elle s'affiche dans la section « Mes compétences ». Ajoute des vidéos de démo (motion design, animations, montages…) : un lien YouTube / Vimeo / .mp4, ou envoie directement un fichier vidéo.</p>
+        <div class="admin-row">
+          <div class="admin-field"><label for="sk-title">Compétence</label><input id="sk-title" maxlength="200" placeholder="ex: Motion design"></div>
+          <div class="admin-field"><label for="sk-category">Catégorie (optionnel)</label><input id="sk-category" maxlength="200" placeholder="ex: Design, Développement"></div>
+        </div>
+        <div class="admin-field"><label for="sk-desc">Description</label><textarea id="sk-desc" maxlength="3000" placeholder="ex: Animations 2D/3D, logos animés, vidéos promo sur After Effects."></textarea></div>
+        <div class="admin-field">
+          <label>Vidéos de démonstration (8 maximum)</label>
+          <div id="sk-videos-list" class="lesson-edit-list"></div>
+          <div class="sk-video-actions">
+            <button type="button" class="exit-admin" id="sk-add-link">+ Ajouter un lien vidéo</button>
+            <button type="button" class="exit-admin" id="sk-upload-btn">⇪ Envoyer une vidéo</button>
+            <input type="file" id="sk-video-input" class="hidden" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v">
+          </div>
+          <p class="admin-hint">L'envoi de fichier passe par Cloudinary (déjà utilisé par ton site). Pour de longues vidéos, YouTube « non répertoriée » reste le plus léger.</p>
+        </div>
+        <p class="form-error hidden" id="sk-error"></p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-accent btn-small" id="sk-save" type="button">Ajouter la compétence</button>
+          <button class="exit-admin hidden" id="sk-cancel" type="button">Annuler la modification</button>
+        </div>
+      </div>
+      <div class="admin-card"><h4>Mes compétences</h4><p class="admin-hint">Utilise ↑ ↓ pour choisir l'ordre d'affichage sur le site.</p><div id="admin-skills-list"></div></div>
+    </div>
+
+    <div class="admin-section" id="tab-acces-boutique">
+      <div class="admin-card">
+        <h4>État de la boutique</h4>
+        <div class="shop-state" id="shop-state">
+          <span class="shop-state-dot" aria-hidden="true"></span>
+          <div><strong id="shop-state-label">…</strong><span id="shop-state-sub"></span></div>
+          <button class="btn btn-accent btn-small" id="shop-toggle" type="button">…</button>
+        </div>
+        <p class="admin-hint">Fermée : les produits ne sont envoyés à personne et toute commande est refusée par le serveur, sauf pour toi (connecté) et ceux qui entrent le code. Les acheteurs ayant déjà payé gardent l'accès à leurs fichiers.</p>
+      </div>
+      <div class="admin-card">
+        <h4>Code d'accès <span class="order-badge" id="shop-code-badge"></span></h4>
+        <p class="admin-hint">Le code est enregistré chiffré (bcrypt) : il ne peut plus être réaffiché. Note-le avant de quitter cette page. Changer le code déconnecte tous ceux qui avaient l'ancien.</p>
+        <div class="shop-code-new hidden" id="shop-code-new">
+          <span class="mono">Nouveau code</span>
+          <strong id="shop-code-value"></strong>
+          <button type="button" class="exit-admin" id="shop-code-copy">Copier</button>
+        </div>
+        <button class="btn btn-accent btn-small" id="shop-code-generate" type="button">Générer un code fort</button>
+        <div class="admin-field" style="margin-top:18px;"><label for="shop-code-custom">… ou choisis ton propre code (6 caractères minimum, lettres et chiffres)</label>
+          <div style="display:flex;gap:8px;"><input id="shop-code-custom" maxlength="64" autocomplete="new-password" spellcheck="false"><button type="button" class="exit-admin" id="shop-code-save">Enregistrer</button></div></div>
+        <div class="admin-row">
+          <div class="admin-field"><label for="shop-pass-hours">Durée d'accès après avoir entré le code</label>
+            <select id="shop-pass-hours"><option value="1">1 heure</option><option value="6">6 heures</option><option value="24">24 heures</option><option value="72">3 jours</option><option value="168">7 jours</option></select></div>
+          <div class="admin-field"><label>&nbsp;</label><button type="button" class="exit-admin danger" id="shop-revoke">Déconnecter tous les visiteurs</button></div>
+        </div>
+        <p class="form-error hidden" id="shop-admin-error"></p>
+      </div>
     </div>
 
     <div class="admin-section" id="tab-commandes-admin">

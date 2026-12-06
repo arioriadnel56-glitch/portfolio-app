@@ -122,6 +122,11 @@ app.use('/api/download', require('./routes/download'));
 const visitorLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Trop d’inscriptions depuis cette connexion. Réessaie plus tard.' } });
 app.use('/api/visitors', (req, res, next) => (req.method === 'POST' ? visitorLimiter(req, res, next) : next()));
 app.use('/api/visitors', require('./routes/visitors'));
+// Code d'ouverture de la boutique : 8 essais par quart d'heure et par connexion (anti-devinette).
+const shopUnlockLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false, message: { error: 'Trop d’essais. Réessaie dans un quart d’heure.' } });
+app.use('/api/shop-access/unlock', shopUnlockLimiter);
+app.use('/api/shop-access', require('./routes/shop-access'));
+app.use('/api/skills', require('./routes/skills'));
 app.use('/api/reviews', reviewsRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/track', trackRoutes);
